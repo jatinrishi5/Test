@@ -520,13 +520,14 @@
     return true;
   }
   // ---------- Documents (saved to the firm's Google Drive) ----------
-  // The box appears only when /api/uploads says uploads are on. Files are uploaded
+  // The box appears only when /api/uploads says uploads are on (or, on a preview
+  // link, in preview mode before Google is connected). Files are uploaded
   // after the request is saved, then attached to the Google Calendar invite once
   // the visitor books a time.
   var DOC_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'heif', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt'];
   var DOC_MAX_FILES = 10, DOC_MAX_FILE = 10 * 1024 * 1024, DOC_MAX_TOTAL = 25 * 1024 * 1024;
   var docs = [];
-  var uploads = { checked: false, enabled: false, token: '', count: 0, attaching: false, attached: false };
+  var uploads = { checked: false, enabled: false, preview: false, token: '', count: 0, attaching: false, attached: false };
   var docInput = $('#docs');
 
   function checkUploads() {
@@ -534,7 +535,13 @@
     uploads.checked = true;
     fetch(API_BASE + '/api/uploads?step=config', { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : {}; })
-      .then(function (c) { uploads.enabled = !!(c && c.enabled); $('#upload-field').hidden = !uploads.enabled; })
+      .then(function (c) {
+        uploads.enabled = !!(c && c.enabled);
+        // Preview links show the box before Google is connected; nothing is uploaded.
+        uploads.preview = !uploads.enabled && !!(c && c.preview);
+        $('#upload-field').hidden = !(uploads.enabled || uploads.preview);
+        $('#upload-preview').hidden = !uploads.preview;
+      })
       .catch(function () { /* stays hidden */ });
   }
   function fmtSize(n) { return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB'; }
@@ -678,6 +685,9 @@
     if (!docs.length) return showDocsStatus('');
     var failed = docs.filter(function (d) { return d.state !== 'done'; }).map(function (d) { return d.file.name; });
     var plural = function (n) { return n + ' document' + (n === 1 ? '' : 's'); };
+    if (uploaded === -2) {
+      return showDocsStatus('Preview mode: your documents weren’t sent, because file uploads aren’t connected yet.', 'warn');
+    }
     if (uploaded <= 0) {
       return showDocsStatus('We couldn’t upload your documents just now. You can bring them to your call or email them to us.', 'warn');
     }
@@ -818,7 +828,7 @@
       postJSON('/api/consultation', payload).then(function (json) {
         uploads.token = (json && json.uploadToken) || '';
         if (!docs.length) return 0;
-        if (!uploads.token) return -1; // uploads aren't available right now
+        if (!uploads.token) return uploads.preview ? -2 : -1; // uploads aren't available right now
         return uploadAll(uploads.token, submitBtn).then(function (ok) {
           uploads.count = ok;
           if (ok) postJSON('/api/uploads?step=complete', { token: uploads.token }, 30000).catch(function () { /* best effort */ });

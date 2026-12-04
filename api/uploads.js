@@ -1,6 +1,7 @@
 // /api/uploads: documents a client adds to the booking form.
 //
-//   GET  ?step=config    → { enabled }  (uploads are on once the Google keys are set)
+//   GET  ?step=config    → { enabled, preview }  (uploads are on once the Google keys are set;
+//                        preview: show the box anyway on a preview link, without uploading)
 //   POST ?step=start     { token, name, size } → { sid, chunkSize }
 //   POST ?step=chunk&sid=…&offset=…  raw file bytes (≤ 4 MiB per request)
 //   POST ?step=complete  { token } → alerts the firm with a link to the folder
@@ -185,7 +186,12 @@ async function handler(req, res) {
   const query = req.query || Object.fromEntries(new URL(req.url, 'http://x').searchParams);
   const step = String(query.step || '');
 
-  if (step === 'config' && req.method === 'GET') return send(res, 200, { enabled: g.enabled() });
+  if (step === 'config' && req.method === 'GET') {
+    // Preview links show the box before Google is connected, so the form can be
+    // reviewed; nothing is uploaded. The live site keeps it hidden until then.
+    const on = g.enabled();
+    return send(res, 200, { enabled: on, preview: !on && process.env.VERCEL_ENV !== 'production' });
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST, OPTIONS');
     return send(res, 405, { error: 'Method not allowed' });

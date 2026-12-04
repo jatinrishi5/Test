@@ -777,7 +777,7 @@ body::before {
 @media (min-width: 960px) { .pay-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, .9fr); gap: 2.5rem; } }
 .pay-card { min-width: 0; padding: 1.5rem; background: var(--card); border: 1px solid var(--rule); border-radius: 20px; box-shadow: var(--shadow-lg); }
 @media (min-width: 640px) { .pay-card { padding: 2.25rem; } }
-.pay-preview {
+.pay-preview, .upload-preview {
   margin: 0 0 1.25rem; padding: .75rem 1rem; border-radius: var(--radius-sm);
   background: var(--star-soft); color: var(--ink); font-size: .93rem; border: 1px solid #f0d98e;
 }
@@ -1108,3 +1108,5 @@ button[type="submit"]:disabled { opacity: .7; cursor: progress; }
 .form-success .docs-status.is-warn { background: #fbe9e5; color: #7a2412; }
 .form-success .docs-status[hidden] { display: none; }
 .form-success.is-scheduling > .docs-status { grid-column: 1 / -1; max-width: none; margin: .75rem 0 0; text-align: left; }
+
+.upload-preview { margin: 0 0 .6rem; padding: .55rem .8rem; font-size: .88rem; }
