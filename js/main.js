@@ -411,6 +411,7 @@
     fill.style.width = (n / steps.length * 100) + '%';
     track.setAttribute('aria-valuenow', String(n));
     if (focus) $('.step-title', step).focus();
+    if (n === 3) checkUploads();
   }
   function setError(id, msg) {
     var el = document.getElementById(id);
@@ -424,9 +425,9 @@
   // On Vercel the API is same-origin. The GitHub Pages copy posts to the Vercel site.
   var API_BASE = /\.github\.io$/.test(location.hostname) ? 'https://jrishicpas.vercel.app' : '';
   var CONTACT_EMAIL = 'hello@example.com';
-  function postJSON(path, data) {
+  function postJSON(path, data, timeoutMs) {
     var ctrl = 'AbortController' in window ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs || 15000) : null;
     return fetch(API_BASE + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -478,6 +479,9 @@
     // booking page as a fallback if it fails.
     window.Cal.ns.consult('on', { action: 'linkReady', callback: function () { calLoaded(true); } });
     window.Cal.ns.consult('on', { action: 'linkFailed', callback: function () { calLoaded(false); } });
+    // Once a time is booked, attach any uploaded documents to the calendar invite.
+    window.Cal.ns.consult('on', { action: 'bookingSuccessfulV2', callback: onBooked });
+    window.Cal.ns.consult('on', { action: 'bookingSuccessful', callback: onBooked });
   }
   var calTimer = null;
   function calLoaded(ok) {
@@ -515,6 +519,202 @@
     });
     return true;
   }
+  // ---------- Documents (saved to the firm's Google Drive) ----------
+  // The box appears only when /api/uploads says uploads are on. Files are uploaded
+  // after the request is saved, then attached to the Google Calendar invite once
+  // the visitor books a time.
+  var DOC_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'heif', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt'];
+  var DOC_MAX_FILES = 10, DOC_MAX_FILE = 10 * 1024 * 1024, DOC_MAX_TOTAL = 25 * 1024 * 1024;
+  var docs = [];
+  var uploads = { checked: false, enabled: false, token: '', count: 0, attaching: false, attached: false };
+  var docInput = $('#docs');
+
+  function checkUploads() {
+    if (uploads.checked || !docInput) return;
+    uploads.checked = true;
+    fetch(API_BASE + '/api/uploads?step=config', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (c) { uploads.enabled = !!(c && c.enabled); $('#upload-field').hidden = !uploads.enabled; })
+      .catch(function () { /* stays hidden */ });
+  }
+  function fmtSize(n) { return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB'; }
+  function extOf(name) { var m = /\.([A-Za-z0-9]+)$/.exec(name); return m ? m[1].toLowerCase() : ''; }
+  function addDocs(list) {
+    var problems = [];
+    var total = docs.reduce(function (n, d) { return n + d.file.size; }, 0);
+    Array.prototype.forEach.call(list, function (file) {
+      if (DOC_TYPES.indexOf(extOf(file.name)) === -1) problems.push(file.name + ': this type of file isn’t accepted.');
+      else if (!file.size) problems.push(file.name + ': the file is empty.');
+      else if (file.size > DOC_MAX_FILE) problems.push(file.name + ': larger than 10 MB.');
+      else if (docs.length >= DOC_MAX_FILES) problems.push(file.name + ': you can add up to 10 files.');
+      else if (total + file.size > DOC_MAX_TOTAL) problems.push(file.name + ': your files can add up to 25 MB in total.');
+      else if (!docs.some(function (d) { return d.file.name === file.name && d.file.size === file.size; })) {
+        total += file.size;
+        docs.push({ file: file, state: '', progress: 0, note: '' });
+      }
+    });
+    setError('docs-error', problems.join(' '));
+    renderDocs();
+  }
+  function renderDocs() {
+    var ul = $('#file-list');
+    if (!ul) return;
+    ul.textContent = '';
+    docs.forEach(function (d, i) {
+      var li = document.createElement('li');
+      var ext = document.createElement('span');
+      ext.className = 'file-ext';
+      ext.setAttribute('aria-hidden', 'true');
+      ext.textContent = extOf(d.file.name).slice(0, 4);
+      var meta = document.createElement('span');
+      meta.className = 'file-meta';
+      var name = document.createElement('span');
+      name.className = 'file-name';
+      name.textContent = d.file.name;
+      var note = document.createElement('span');
+      note.className = 'file-note';
+      meta.appendChild(name);
+      meta.appendChild(note);
+      var bar = document.createElement('span');
+      bar.className = 'file-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      var fillBar = document.createElement('span');
+      bar.appendChild(fillBar);
+      li.appendChild(ext);
+      li.appendChild(meta);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'file-remove';
+      remove.setAttribute('aria-label', 'Remove ' + d.file.name);
+      remove.innerHTML = '<span aria-hidden="true">&times;</span>';
+      remove.addEventListener('click', function () {
+        docs.splice(i, 1);
+        setError('docs-error', '');
+        renderDocs();
+        docInput.focus();
+      });
+      li.appendChild(remove);
+      li.appendChild(bar);
+      d.el = li; d.noteEl = note; d.fillEl = fillBar; d.removeEl = remove;
+      ul.appendChild(li);
+      updateDoc(d);
+    });
+  }
+  function updateDoc(d) {
+    if (!d.el) return;
+    d.el.className = 'file-item' + (d.state ? ' is-' + d.state : '');
+    d.noteEl.textContent = d.note || fmtSize(d.file.size);
+    d.fillEl.style.width = (d.progress || 0) + '%';
+    d.removeEl.hidden = !!d.state && d.state !== 'failed';
+  }
+  // POSTs one chunk with upload progress (fetch can't report upload progress).
+  function sendChunk(url, blob, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open('POST', url);
+      x.setRequestHeader('Content-Type', 'application/octet-stream');
+      x.timeout = 90000;
+      if (x.upload) x.upload.onprogress = function (e) { if (e.lengthComputable) onProgress(e.loaded); };
+      x.onload = function () {
+        var j = {};
+        try { j = JSON.parse(x.responseText); } catch (e) { /* not JSON */ }
+        if (x.status >= 200 && x.status < 300 && j.ok) resolve(j);
+        else reject(new Error(j.error || 'Upload failed'));
+      };
+      x.onerror = x.ontimeout = function () { reject(new Error('Upload failed. Check your connection.')); };
+      x.send(blob);
+    });
+  }
+  function uploadDoc(d, token) {
+    var f = d.file;
+    d.state = 'uploading'; d.progress = 0; d.note = 'Uploading…';
+    updateDoc(d);
+    return postJSON('/api/uploads?step=start', { token: token, name: f.name, size: f.size }, 30000).then(function (s) {
+      function from(offset) {
+        var end = Math.min(offset + s.chunkSize, f.size);
+        var url = API_BASE + '/api/uploads?step=chunk&sid=' + encodeURIComponent(s.sid) + '&offset=' + offset;
+        return sendChunk(url, f.slice(offset, end), function (loaded) {
+          d.progress = Math.min(99, Math.round((offset + loaded) / f.size * 100));
+          updateDoc(d);
+        }).then(function (r) {
+          if (r.done) return;
+          if (!(r.next > offset)) throw new Error('Upload failed');
+          return from(r.next);
+        });
+      }
+      return from(0);
+    }).then(function () {
+      d.state = 'done'; d.progress = 100; d.note = fmtSize(f.size) + ' · uploaded';
+      updateDoc(d);
+      return true;
+    }).catch(function (err) {
+      d.state = 'failed'; d.progress = 0;
+      d.note = (err && err.message && err.message !== 'Request failed' && err.message !== 'Failed to fetch') ? err.message : 'Upload failed';
+      updateDoc(d);
+      return false;
+    });
+  }
+  function uploadAll(token, btn) {
+    var i = 0, ok = 0;
+    if (docInput) docInput.disabled = true;
+    function next() {
+      if (i >= docs.length) return Promise.resolve(ok);
+      var d = docs[i++];
+      if (d.state === 'done') { ok++; return next(); }
+      btn.textContent = 'Uploading ' + i + ' of ' + docs.length + '…';
+      return uploadDoc(d, token).then(function (good) { if (good) ok++; return next(); });
+    }
+    return next().finally(function () { if (docInput) docInput.disabled = false; });
+  }
+  function showDocsStatus(text, tone) {
+    var el = $('#docs-status');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'docs-status' + (tone ? ' is-' + tone : '');
+    el.hidden = !text;
+  }
+  // Message under the thank-you heading once the request (and any files) are in.
+  function docsSummary(uploaded, calendarOn) {
+    if (!docs.length) return showDocsStatus('');
+    var failed = docs.filter(function (d) { return d.state !== 'done'; }).map(function (d) { return d.file.name; });
+    var plural = function (n) { return n + ' document' + (n === 1 ? '' : 's'); };
+    if (uploaded <= 0) {
+      return showDocsStatus('We couldn’t upload your documents just now. You can bring them to your call or email them to us.', 'warn');
+    }
+    var text = calendarOn
+      ? 'Your ' + plural(uploaded) + (uploaded === 1 ? ' is' : ' are') + ' uploaded. Once you pick a time, ' + (uploaded === 1 ? 'it’s' : 'they’re') + ' attached to your meeting invite.'
+      : 'Your ' + plural(uploaded) + (uploaded === 1 ? ' was' : ' were') + ' uploaded and sent to JRishiCPAs.';
+    if (failed.length) text += ' We couldn’t upload ' + failed.join(', ') + '; you can email ' + (failed.length === 1 ? 'it' : 'them') + ' to us.';
+    showDocsStatus(text, failed.length ? 'warn' : 'ok');
+  }
+  function onBooked(e) {
+    var data = (e && e.detail && e.detail.data) || {};
+    var start = data.startTime || (data.booking && data.booking.startTime) || data.date;
+    if (!start || !uploads.token || !uploads.count || uploads.attaching || uploads.attached) return;
+    uploads.attaching = true;
+    showDocsStatus('Attaching your documents to the meeting invite…');
+    postJSON('/api/uploads?step=attach', { token: uploads.token, startTime: start }, 45000).then(function (r) {
+      if (r.reason) throw new Error(r.reason);
+      uploads.attached = true;
+      showDocsStatus('Your documents are attached to the meeting invite. Google will email you the updated invitation.', 'ok');
+    }).catch(function () {
+      showDocsStatus('Your call is booked. We’ll add your documents to the invite shortly.', 'warn');
+    }).finally(function () { uploads.attaching = false; });
+  }
+  if (docInput) {
+    var zone = $('#dropzone');
+    docInput.addEventListener('change', function () {
+      addDocs(docInput.files);
+      docInput.value = '';
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      docInput.addEventListener(ev, function () { zone.classList.add('is-dragover'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      docInput.addEventListener(ev, function () { zone.classList.remove('is-dragover'); });
+    });
+  }
+
   var fieldRules = {
     name: function (v) {
       if (!v) return 'Please enter your name.';
@@ -615,8 +815,19 @@
       submitBtn.textContent = 'Sending\u2026';
       if (submitError) submitError.textContent = '';
 
-      postJSON('/api/consultation', payload).then(function () {
-        if (showCalendar(payload, services)) {
+      postJSON('/api/consultation', payload).then(function (json) {
+        uploads.token = (json && json.uploadToken) || '';
+        if (!docs.length) return 0;
+        if (!uploads.token) return -1; // uploads aren't available right now
+        return uploadAll(uploads.token, submitBtn).then(function (ok) {
+          uploads.count = ok;
+          if (ok) postJSON('/api/uploads?step=complete', { token: uploads.token }, 30000).catch(function () { /* best effort */ });
+          return ok;
+        });
+      }).then(function (uploaded) {
+        var calendarOn = showCalendar(payload, services);
+        docsSummary(uploaded, calendarOn);
+        if (calendarOn) {
           $('#success-title').textContent = 'Thanks, ' + firstName + '! Now pick a time.';
           $('#success-text').textContent =
             'Choose a time for your free 20-minute call below. You\u2019ll get a calendar invitation at ' + payload.email + '.';
@@ -661,6 +872,10 @@
       var calFallback = $('#cal-fallback');
       if (calFallback) calFallback.hidden = true;
       setScheduling(false);
+      docs = [];
+      renderDocs();
+      uploads.token = ''; uploads.count = 0; uploads.attached = false;
+      showDocsStatus('');
       success.hidden = true;
       form.hidden = false;
       $('.step-title', steps[0]).focus();

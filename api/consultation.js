@@ -1,7 +1,11 @@
 // POST /api/consultation
 // Saves a free-consultation request from the booking form to Supabase.
+// When document uploads are on, the response includes a short-lived upload token
+// for /api/uploads.
+const crypto = require('crypto');
 const { cors, send, clean, body, insert, EMAIL } = require('./_supabase');
 const { sendAlert, sendClientConfirmation, SITUATION_LABELS, TYPE_LABELS, torontoTime, oneLine } = require('./_notify');
+const google = require('./_google');
 
 const CLIENT_TYPES = ['personal', 'business', 'both'];
 const FAILED = 'We couldn’t save your request just now. Please email us instead.';
@@ -66,7 +70,11 @@ module.exports = async (req, res) => {
       ],
       footer: `Reply to this email to answer ${oneLine(row.name, 80)} directly.`
     })]);
-    return send(res, 201, { ok: true });
+    const now = Date.now();
+    const uploadToken = google.enabled()
+      ? google.sign({ t: 'u', r: crypto.randomUUID(), e: row.email, n: row.name, i: now, x: now + 6 * 3600 * 1000 })
+      : undefined;
+    return send(res, 201, { ok: true, uploadToken });
   } catch (err) {
     console.error('consultation handler error', err.message);
     return send(res, 500, { error: FAILED });
