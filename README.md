@@ -67,7 +67,7 @@ Until a domain is verified in Resend, the `onboarding@resend.dev` sender can onl
 | Tax Centre | CRA deadline countdown for the 2026 tax year and a personal/business document checklist |
 | About & founder | Firm values and Jatin Rishi's founder profile |
 | FAQ | Searchable accordion |
-| Book a consultation | 3-step intake form, saved to Supabase |
+| Book a consultation | 3-step intake form, saved to Supabase, with optional document upload (attached to the Google Calendar invite) |
 | Newsletter | "The JRishiCPAs Brief" sign-up, saved to Supabase |
 
 ## Structure
@@ -94,6 +94,43 @@ After the 3-step form is saved, a Cal.com calendar appears with the visitor's na
 
 - Switch it on by setting `CAL_LINK` near the top of the backend section in `js/main.js` to your Cal.com `username/event-slug`. While it is empty, visitors see the "we'll email you to schedule" message instead.
 - Set `BOOKING_URL` in Vercel to the same booking page so the confirmation email links to it.
+
+## Client documents (booking form)
+
+Step 3 of the booking form has an optional **Documents** box (drag and drop or browse: PDF, photos, Word, Excel, CSV or text; up to 10 files, 10 MB each, 25 MB in total). On the live site the box only appears once the Google keys below are set and working: the site checks that it can reach Google Drive and Calendar (every 30 minutes, or 2 minutes after a failure) and hides the box if not. On preview links it shows in preview mode before then, so the form can be reviewed; files added there aren't sent.
+
+1. After the request is saved, `/api/consultation` returns a short-lived upload token, and the browser uploads each file to the firm's **Google Drive**, into `JRishiCPAs – Client documents / <date> – <client name>`. Files go up in 4 MB parts through `/api/uploads`, because Vercel limits a request to 4.5 MB. They never touch Supabase.
+2. The firm gets a "Documents from …" email with an **Open in Google Drive** button.
+3. When the client books a time in the Cal.com calendar, the page asks `/api/uploads` to find that booking's **Google Calendar** event (same start time, client listed as a guest). It then **attaches the files to the event** and shares the folder with the client (view only). Google emails the client the updated invitation with the attachments, and the event in the firm's calendar shows them too.
+4. If no matching event is found (for example, the client changed their email in the calendar), the firm gets an "Attach documents by hand" email with the folder link.
+
+| File | What it does |
+| --- | --- |
+| `api/uploads.js` | `config`, `start`, `chunk`, `complete` and `attach` steps. Checks file type, size and count, and only accepts signed tokens and upload sessions |
+| `api/_google.js` | Google sign-in with the refresh token, Drive folders and uploads, sharing, and the Calendar lookup and attachment |
+
+The site uses the `drive.file` scope, so it can only see files and folders it created, never the rest of the Drive.
+
+**Setup (one time, about 15 minutes).** Use the Google account that Cal.com puts bookings into.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project (e.g. "JRishiCPAs website"). Under **APIs & Services → Library**, enable the **Google Drive API** and the **Google Calendar API**.
+2. **Google Auth Platform**:
+   - Set up the consent screen as **External**, with app name "JRishiCPAs website".
+   - Under **Audience**, click **Publish app**. Refresh tokens for apps left in "Testing" stop working after 7 days.
+3. **Clients → Create client → Web application**, with authorized redirect URI `https://developers.google.com/oauthplayground`. Copy the client ID and client secret.
+4. Open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground):
+   - Click the gear icon, tick **Use your own OAuth credentials**, and paste the client ID and secret.
+   - Under **Input your own scopes**, enter `https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar.events`, then **Authorize APIs**.
+   - Sign in with the calendar's Google account. Google warns that the app is unverified, because it's your own app: choose **Advanced → Go to JRishiCPAs website**.
+   - Click **Exchange authorization code for tokens** and copy the **refresh token**.
+5. In Vercel, add the variables below (Production, and Preview to test on a preview link), then redeploy.
+
+| Name | Value |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | The OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | The OAuth client secret (Sensitive) |
+| `GOOGLE_REFRESH_TOKEN` | The refresh token from the Playground (Sensitive) |
+| `GOOGLE_CALENDAR_ID` | Optional. Only if Cal.com books into a calendar other than the account's main one |
 
 ## Online payments (`pay.html`)
 

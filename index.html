@@ -752,6 +752,20 @@
                 <label for="message">Anything else we should know? <span class="optional">(optional)</span></label>
                 <textarea id="message" name="message" rows="3"></textarea>
               </div>
+              <!-- Documents: shown once uploads are switched on (Google Drive keys set in Vercel) -->
+              <div class="field upload-field" id="upload-field" hidden>
+                <label for="docs">Documents <span class="optional">(optional)</span></label>
+                <p class="upload-preview" id="upload-preview" hidden><strong>Preview mode.</strong> File uploads aren’t connected yet, so files added here won’t be sent.</p>
+                <div class="dropzone" id="dropzone">
+                  <input id="docs" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,.doc,.docx,.xls,.xlsx,.csv,.txt" aria-describedby="docs-help docs-error">
+                  <span class="dropzone-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
+                  <span class="dropzone-text"><strong>Drag files here</strong> or <span class="dropzone-browse">browse</span></span>
+                  <span class="dropzone-hint">PDF, photos, Word or Excel · up to 10 files, 10 MB each</span>
+                </div>
+                <p class="field-help" id="docs-help">Tax slips, CRA letters, last year’s return… They’re attached to your meeting invite and shared only with you and JRishiCPAs.</p>
+                <ul class="file-list" id="file-list" aria-live="polite"></ul>
+                <p class="error" id="docs-error" role="alert"></p>
+              </div>
               <div class="hp" aria-hidden="true">
                 <label for="company">Company</label>
                 <input id="company" name="company" type="text" tabindex="-1" autocomplete="off">
@@ -769,6 +783,7 @@
             <div class="success-icon" aria-hidden="true">✓</div>
             <h3 id="success-title">Request received</h3>
             <p id="success-text"></p>
+            <p class="docs-status" id="docs-status" role="status" hidden></p>
             <div id="cal-inline" class="cal-inline" hidden></div>
             <p class="cal-fallback" id="cal-fallback" hidden>Calendar not loading? <a href="https://cal.com/jatin-rishi-vsny7x/free-20-minute-consultation" target="_blank" rel="noopener">Open the booking page</a></p>
             <button type="button" class="btn btn-outline" id="intake-reset">Start a new request</button>
@@ -818,6 +833,7 @@
           <li><a href="#faq">FAQ</a></li>
           <li><a href="#book">Book a consultation</a></li>
           <li><a href="pay.html">Make a payment</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
         </ul>
       </nav>
     </div>
@@ -832,6 +848,6 @@
     <a href="#book" class="btn btn-primary">Book a consultation</a>
   </div>
 
-  <script src="js/main.js?v=20261122c"></script>
+  <script src="js/main.js?v=20261204"></script>
 </body>
 </html>
