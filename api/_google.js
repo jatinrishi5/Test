@@ -191,6 +191,30 @@ async function shareFolder(folderId, email) {
 // ---------- Calendar ----------
 const CAL = 'https://www.googleapis.com/calendar/v3/calendars';
 
+// ---------- Health check ----------
+// True once the refresh token works and both APIs answer, so the upload box only
+// appears when uploads will succeed. Cached per server instance: 30 minutes when
+// working, 2 minutes after a failure.
+let health = { ok: false, at: 0 };
+async function ready() {
+  if (!enabled()) return false;
+  if (health.at && Date.now() - health.at < (health.ok ? 30 : 2) * 60000) return health.ok;
+  try {
+    await accessToken();
+    const now = new Date().toISOString();
+    await Promise.all([
+      rootFolder(),
+      api('calendar check', `${CAL}/${encodeURIComponent(calendarId())}/events?maxResults=1&timeMin=${encodeURIComponent(now)}&fields=items(id)`)
+    ]);
+    health = { ok: true, at: Date.now() };
+  } catch (e) {
+    // Status and reason only, e.g. "google token failed (400 invalid_grant)".
+    console.error('uploads health', e && e.message);
+    health = { ok: false, at: Date.now() };
+  }
+  return health.ok;
+}
+
 // The event Cal.com created for this booking: same start time, client is an attendee.
 async function findEvent(startIso, email) {
   const start = Date.parse(startIso);
@@ -225,6 +249,6 @@ async function attachToEvent(event, files) {
 }
 
 module.exports = {
-  enabled, sign, verify, requestFolder, markFolder, listFiles, startUpload, uploadChunk, shareFolder, findEvent, attachToEvent,
-  GoogleError, _reset: () => { cached = { token: '', expires: 0 }; rootId = ''; }
+  enabled, ready, sign, verify, requestFolder, markFolder, listFiles, startUpload, uploadChunk, shareFolder, findEvent, attachToEvent,
+  GoogleError, _reset: () => { cached = { token: '', expires: 0 }; rootId = ''; health = { ok: false, at: 0 }; }
 };

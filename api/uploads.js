@@ -1,6 +1,6 @@
 // /api/uploads: documents a client adds to the booking form.
 //
-//   GET  ?step=config    → { enabled, preview }  (uploads are on once the Google keys are set;
+//   GET  ?step=config    → { enabled, preview }  (uploads are on once the Google keys are set and work;
 //                        preview: show the box anyway on a preview link, without uploading)
 //   POST ?step=start     { token, name, size } → { sid, chunkSize }
 //   POST ?step=chunk&sid=…&offset=…  raw file bytes (≤ 4 MiB per request)
@@ -189,7 +189,7 @@ async function handler(req, res) {
   if (step === 'config' && req.method === 'GET') {
     // Preview links show the box before Google is connected, so the form can be
     // reviewed; nothing is uploaded. The live site keeps it hidden until then.
-    const on = g.enabled();
+    const on = await g.ready();
     return send(res, 200, { enabled: on, preview: !on && process.env.VERCEL_ENV !== 'production' });
   }
   if (req.method !== 'POST') {

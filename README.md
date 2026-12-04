@@ -97,7 +97,7 @@ After the 3-step form is saved, a Cal.com calendar appears with the visitor's na
 
 ## Client documents (booking form)
 
-Step 3 of the booking form has an optional **Documents** box (drag and drop or browse: PDF, photos, Word, Excel, CSV or text; up to 10 files, 10 MB each, 25 MB in total). On the live site the box only appears once the Google keys below are set. On preview links it shows in preview mode before then, so the form can be reviewed; files added there aren't sent.
+Step 3 of the booking form has an optional **Documents** box (drag and drop or browse: PDF, photos, Word, Excel, CSV or text; up to 10 files, 10 MB each, 25 MB in total). On the live site the box only appears once the Google keys below are set and working: the site checks that it can reach Google Drive and Calendar (every 30 minutes, or 2 minutes after a failure) and hides the box if not. On preview links it shows in preview mode before then, so the form can be reviewed; files added there aren't sent.
 
 1. After the request is saved, `/api/consultation` returns a short-lived upload token, and the browser uploads each file to the firm's **Google Drive**, into `JRishiCPAs – Client documents / <date> – <client name>`. Files go up in 4 MB parts through `/api/uploads`, because Vercel limits a request to 4.5 MB. They never touch Supabase.
 2. The firm gets a "Documents from …" email with an **Open in Google Drive** button.
