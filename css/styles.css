@@ -1042,9 +1042,9 @@ h3 { letter-spacing: -.005em; }
 #submit-error a, #nl-error a { color: inherit; font-weight: 600; }
 button[type="submit"]:disabled { opacity: .7; cursor: progress; }
 
-/* ---------- Cal.com booking calendar (after the form) ---------- */
-/* Scheduling step: when the calendar appears, the card takes the full width so
-   Cal.com can use its three-panel layout (details | month | times). */
+/* ---------- Booking calendar (after the form) ---------- */
+/* Scheduling step: the card takes the full width so the calendar has room for
+   its panels (details | month | times). */
 .contact-grid.is-scheduling { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .contact-grid.is-scheduling .contact-info { display: none; }
 .contact-grid.is-scheduling .intake-card { padding: 1.5rem 1.75rem 1.25rem; }
@@ -1055,25 +1055,93 @@ button[type="submit"]:disabled { opacity: .7; cursor: progress; }
 .form-success.is-scheduling .success-icon { grid-row: span 2; width: 46px; height: 46px; margin: 0; font-size: 1.3rem; box-shadow: 0 0 0 6px var(--accent-soft); }
 .form-success.is-scheduling h3 { margin: 0; font-size: clamp(1.3rem, 1vw + 1rem, 1.6rem); }
 .form-success.is-scheduling #success-text { margin: .2rem 0 0; max-width: none; font-size: .95rem; }
-.form-success.is-scheduling > .cal-inline, .form-success.is-scheduling > #intake-reset, .form-success.is-scheduling > .cal-fallback { grid-column: 1 / -1; }
+.form-success.is-scheduling > .booker, .form-success.is-scheduling > #intake-reset, .form-success.is-scheduling > .docs-status { grid-column: 1 / -1; }
 .form-success.is-scheduling > #intake-reset { justify-self: center; }
-.cal-inline { position: relative; width: 100%; margin: 1.25rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--rule); text-align: left; }
-.cal-inline.is-loading { min-height: 420px; }
-.cal-inline.is-loading > * { visibility: hidden; }
-.cal-inline.is-loading::before {
-  content: "Loading available times\2026"; position: absolute; inset: 1rem 0 0;
-  display: grid; place-items: center; color: var(--muted); font-size: .95rem;
+.form-success[hidden], .booker[hidden], .booker-step[hidden], #booker-pick[hidden], .booker-status[hidden], .booker-preview[hidden], #bc-docs-row[hidden], #bd-meet[hidden] { display: none; }
+
+.booker { width: 100%; margin: 1.25rem 0 1rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); text-align: left; }
+.booker p { max-width: none; margin-left: 0; margin-right: 0; }
+.booker-preview { margin-bottom: .9rem; }
+.booker-panel {
+  display: grid; overflow: hidden; background: #fff; border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow);
 }
-.cal-fallback { margin: 0 0 1rem; text-align: center; font-size: .95rem; color: var(--muted); }
-.form-success[hidden], .cal-fallback[hidden] { display: none; }
+.booker-info { padding: 1.25rem 1.4rem; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.booker .booker-host { display: flex; align-items: center; gap: .55rem; margin: 0 0 .75rem; font-size: .9rem; font-weight: 600; color: var(--muted); }
+.booker-host .logo-mark { width: 30px; height: 30px; border-radius: 8px; font-size: .78rem; }
+.booker-title { margin: 0 0 .9rem; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; line-height: 1.25; color: var(--ink); }
+.booker-facts { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; font-size: .92rem; color: var(--text); }
+.booker-facts li { display: flex; align-items: center; gap: .55rem; }
+.booker-facts svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+#booker-pick { display: grid; gap: 1.5rem; padding: 1.25rem 1.4rem 1.4rem; }
+.booker-month { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.booker .booker-month-label { margin: 0; font-weight: 600; color: var(--ink); }
+.booker-nav {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--rule); border-radius: 50%;
+  background: #fff; color: var(--ink); font-size: 1.25rem; line-height: 1; cursor: pointer; transition: border-color .2s, background .2s;
+}
+.booker-nav:hover:not(:disabled) { border-color: var(--ink); }
+.booker-nav:disabled { opacity: .35; cursor: default; }
+.booker-weekdays, .booker-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.booker-weekdays span { padding: .35rem 0; font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.booker-date {
+  position: relative; height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--accent-tint);
+  color: var(--ink); font: 600 .95rem var(--font-body); cursor: pointer; transition: background .15s, color .15s;
+}
+.booker-date:hover:not(:disabled) { background: var(--accent-soft); }
+.booker-date:disabled { background: transparent; color: #a9a59c; font-weight: 400; cursor: default; }
+.booker-date.is-today::after {
+  content: ""; position: absolute; left: 50%; bottom: 6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor;
+}
+.booker-date.is-selected, .booker-date.is-selected:hover { background: var(--ink); color: #fff; }
+.booker-date:focus-visible, .booker-slot:focus-visible, .booker-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.booker-times { min-width: 0; }
+.booker .booker-day { margin: .45rem 0 .75rem; font-weight: 600; color: var(--ink); }
+.booker-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .5rem; }
+.booker-slot {
+  padding: .7rem .5rem; border: 1px solid var(--rule-strong); border-radius: 10px; background: #fff;
+  color: var(--ink); font: 600 .93rem var(--font-body); cursor: pointer; transition: border-color .15s, background .15s, color .15s;
+}
+.booker-slot:hover { border-color: var(--ink); background: var(--ink); color: #fff; }
+
+.booker-confirm, .booker-done { padding: 1.4rem 1.4rem 1.5rem; }
+.booker-step-title { margin: 0 0 1rem; font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; color: var(--ink); }
+.booker-step-title:focus { outline: none; }
+.booker-summary { margin: 0; }
+.booker-summary div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .75rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
+.booker-summary div:first-child { border-top: 1px solid var(--rule); }
+.booker-summary dt { font-size: .86rem; color: var(--muted); }
+.booker-summary dd { margin: 0; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+.booker-confirm .error { margin-top: .75rem; }
+.booker-confirm .step-actions { margin-top: 1.25rem; }
+.booker-confirm #booker-back { margin-right: auto; }
+.booker .booker-done-when { margin: 0 0 .5rem; font-size: 1.1rem; font-weight: 600; color: var(--ink); }
+.booker .booker-done p { color: var(--text); max-width: 34rem; }
+.booker-done .btn { margin-top: .5rem; }
+.booker .booker-status { margin: 0; padding: 3rem 1.25rem; text-align: center; color: var(--muted); }
+
+@media (min-width: 760px) {
+  #booker-pick { grid-template-columns: minmax(0, 1fr) 13rem; gap: 1.75rem; }
+  .booker-slots { grid-template-columns: minmax(0, 1fr); max-height: 21.5rem; overflow-y: auto; padding: 2px 4px 2px 2px; }
+}
+@media (min-width: 1000px) {
+  .booker-panel { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .booker-info { border-bottom: 0; border-right: 1px solid var(--rule); padding: 1.5rem; }
+  .booker-status { grid-column: 2; }
+}
 @media (max-width: 640px) {
   .contact-grid.is-scheduling .intake-card { padding: 1.1rem .35rem 1rem; border-radius: 16px; }
   .form-success.is-scheduling { padding: 0 .65rem; column-gap: .75rem; }
   .form-success.is-scheduling .success-icon { width: 36px; height: 36px; font-size: 1rem; box-shadow: 0 0 0 4px var(--accent-soft); }
   .form-success.is-scheduling h3 { font-size: 1.25rem; line-height: 1.2; }
   .form-success.is-scheduling #success-text { font-size: .875rem; line-height: 1.45; }
-  /* the calendar runs edge to edge inside the card */
-  .form-success.is-scheduling > .cal-inline { width: auto; margin: 1rem -.65rem .75rem; padding-top: .5rem; }
+  .booker { margin-top: 1rem; padding-top: 1rem; }
+  .booker-info { padding: 1rem 1.1rem; }
+  .booker-title { margin-bottom: .6rem; font-size: 1.15rem; }
+  .booker-facts { gap: .35rem; font-size: .86rem; }
+  #booker-pick, .booker-confirm, .booker-done { padding: 1rem 1.1rem 1.2rem; }
+  .booker-date { height: 40px; font-size: .9rem; }
+  .booker-summary div { grid-template-columns: 1fr; gap: .15rem; }
 }
 
 /* ---------- Document upload (booking form, step 3) ---------- */

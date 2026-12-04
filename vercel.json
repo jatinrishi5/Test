@@ -22,6 +22,9 @@
   "functions": {
     "api/uploads.js": {
       "maxDuration": 60
+    },
+    "api/booking.js": {
+      "maxDuration": 30
     }
   }
 }

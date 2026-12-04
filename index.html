@@ -784,8 +784,61 @@
             <h3 id="success-title">Request received</h3>
             <p id="success-text"></p>
             <p class="docs-status" id="docs-status" role="status" hidden></p>
-            <div id="cal-inline" class="cal-inline" hidden></div>
-            <p class="cal-fallback" id="cal-fallback" hidden>Calendar not loading? <a href="https://cal.com/jatin-rishi-vsny7x/free-20-minute-consultation" target="_blank" rel="noopener">Open the booking page</a></p>
+            <!-- Booking calendar: open times come from the firm's Google Calendar (/api/booking) -->
+            <div class="booker" id="booker" hidden>
+              <p class="upload-preview booker-preview" id="booker-preview" hidden><strong>Preview mode.</strong> These times are examples. Booking here won’t create a meeting.</p>
+              <div class="booker-panel">
+                <div class="booker-info">
+                  <p class="booker-host"><span class="logo-mark" aria-hidden="true">JR</span>JRishiCPAs</p>
+                  <h4 class="booker-title">Free 20&#8209;minute consultation</h4>
+                  <ul class="booker-facts">
+                    <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>20 minutes</li>
+                    <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>Google Meet video call</li>
+                    <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span id="booker-tz">Your local time</span></li>
+                  </ul>
+                </div>
+
+                <div class="booker-step" id="booker-pick">
+                  <div class="booker-cal">
+                    <div class="booker-month">
+                      <button type="button" class="booker-nav" id="booker-prev" aria-label="Previous month"><span aria-hidden="true">‹</span></button>
+                      <p class="booker-month-label" id="booker-month" aria-live="polite"></p>
+                      <button type="button" class="booker-nav" id="booker-next" aria-label="Next month"><span aria-hidden="true">›</span></button>
+                    </div>
+                    <div class="booker-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+                    <div class="booker-days" id="booker-days"></div>
+                  </div>
+                  <div class="booker-times">
+                    <p class="booker-day" id="booker-day">Pick a day</p>
+                    <div class="booker-slots" id="booker-slots"></div>
+                  </div>
+                </div>
+
+                <div class="booker-step booker-confirm" id="booker-confirm" hidden>
+                  <h4 class="booker-step-title" tabindex="-1">Confirm your call</h4>
+                  <dl class="booker-summary">
+                    <div><dt>When</dt><dd id="bc-when"></dd></div>
+                    <div><dt>Where</dt><dd>Google Meet (the link comes with your invitation)</dd></div>
+                    <div><dt>Invitation to</dt><dd id="bc-email"></dd></div>
+                    <div id="bc-docs-row" hidden><dt>Documents</dt><dd id="bc-docs"></dd></div>
+                  </dl>
+                  <p class="error" id="booker-error" role="alert"></p>
+                  <div class="step-actions">
+                    <button type="button" class="btn btn-quiet" id="booker-back">Back</button>
+                    <button type="button" class="btn btn-primary" id="booker-submit">Confirm booking</button>
+                  </div>
+                </div>
+
+                <div class="booker-step booker-done" id="booker-done" hidden>
+                  <h4 class="booker-step-title" tabindex="-1">Booking confirmed</h4>
+                  <p class="booker-done-when" id="bd-when"></p>
+                  <p id="bd-text"></p>
+                  <a class="btn btn-outline btn-sm" id="bd-meet" href="#" target="_blank" rel="noopener" hidden>Open the Google Meet link</a>
+                </div>
+
+                <p class="booker-status" id="booker-status" role="status" hidden></p>
+              </div>
+            </div>
             <button type="button" class="btn btn-outline" id="intake-reset">Start a new request</button>
           </div>
         </div>
@@ -848,6 +901,6 @@
     <a href="#book" class="btn btn-primary">Book a consultation</a>
   </div>
 
-  <script src="js/main.js?v=20261204"></script>
+  <script src="js/main.js?v=20261204b"></script>
 </body>
 </html>

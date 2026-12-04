@@ -1,10 +1,13 @@
-// Google Drive + Google Calendar helpers for client document uploads.
+// Google Drive + Google Calendar helpers: client document uploads and the
+// website's own booking calendar.
 //
 // Uses the firm's own Google account through an OAuth refresh token:
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN
 //   (scopes: https://www.googleapis.com/auth/drive.file and
 //            https://www.googleapis.com/auth/calendar.events)
-//   GOOGLE_CALENDAR_ID (optional, default "primary"): the calendar Cal.com books into.
+//   GOOGLE_CALENDAR_ID (optional, default "primary"): the calendar bookings go into.
+//   GOOGLE_BUSY_CALENDARS (optional): other calendar IDs, comma-separated, whose
+//   events also block booking times.
 // With any of the three missing, uploads are switched off.
 //
 // drive.file only lets this site see files and folders it created itself, never
@@ -44,6 +47,14 @@ function verify(token) {
   try { payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch (e) { return null; }
   if (!payload || typeof payload.x !== 'number' || payload.x < Date.now()) return null;
   return payload;
+}
+
+// The token /api/consultation hands out after a request is saved: proves which
+// request (r), email (e) and name (n) an upload or booking belongs to.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+function requestToken(token) {
+  const t = verify(token);
+  return t && t.t === 'u' && typeof t.r === 'string' && /^[0-9a-f-]{36}$/.test(t.r) && EMAIL_RE.test(t.e || '') ? t : null;
 }
 
 // ---------- Access token ----------
@@ -215,40 +226,48 @@ async function ready() {
   return health.ok;
 }
 
-// The event Cal.com created for this booking: same start time, client is an attendee.
-async function findEvent(startIso, email) {
-  const start = Date.parse(startIso);
-  if (!Number.isFinite(start)) return null;
-  const params = new URLSearchParams({
-    timeMin: new Date(start - 60000).toISOString(),
-    timeMax: new Date(start + 60000).toISOString(),
-    singleEvents: 'true',
-    maxResults: '20',
-    fields: 'items(id,start,attendees(email),attachments)'
-  });
-  const data = await api('calendar find', `${CAL}/${encodeURIComponent(calendarId())}/events?${params}`);
-  const who = String(email).toLowerCase();
-  return (data.items || []).find((ev) => ev.start && Date.parse(ev.start.dateTime || ev.start.date) === start &&
-    (ev.attendees || []).some((a) => String(a.email || '').toLowerCase() === who)) || null;
+// Events between two instants (expanded recurring events), all pages.
+async function listEvents(calId, fromMs, toMs) {
+  const items = [];
+  let pageToken = '';
+  do {
+    const params = new URLSearchParams({
+      timeMin: new Date(fromMs).toISOString(),
+      timeMax: new Date(toMs).toISOString(),
+      singleEvents: 'true',
+      maxResults: '250',
+      fields: 'nextPageToken,items(status,transparency,start,end,attendees(self,responseStatus))'
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const data = await api('calendar busy', `${CAL}/${encodeURIComponent(calId)}/events?${params}`);
+    items.push(...(data.items || []));
+    pageToken = data.nextPageToken || '';
+  } while (pageToken && items.length < 2500);
+  return items;
 }
 
-// Adds the files to the event (keeping any attachments already there) and sends
-// the attendees an updated invitation that includes them.
-async function attachToEvent(event, files) {
-  const existing = event.attachments || [];
-  const have = new Set(existing.map((a) => a.fileId).filter(Boolean));
-  const added = files.filter((f) => !have.has(f.id)).map((f) => ({
-    fileUrl: f.webViewLink, title: f.name, mimeType: f.mimeType, iconLink: f.iconLink, fileId: f.id
-  }));
-  if (!added.length) return 0;
-  const attachments = existing.concat(added).slice(0, 25); // Google's limit per event
-  await api('calendar attach',
-    `${CAL}/${encodeURIComponent(calendarId())}/events/${encodeURIComponent(event.id)}?supportsAttachments=true&sendUpdates=all&fields=id`,
-    { method: 'PATCH', json: { attachments } });
-  return added.length;
+const BOOKING_FIELDS = 'id,status,htmlLink,hangoutLink,start,end';
+
+// The meeting already booked for a consultation request, if any.
+async function findBooking(requestId) {
+  const params = new URLSearchParams({
+    privateExtendedProperty: `jrRequest=${requestId}`,
+    maxResults: '5',
+    fields: `items(${BOOKING_FIELDS})`
+  });
+  const data = await api('calendar booking find', `${CAL}/${encodeURIComponent(calendarId())}/events?${params}`);
+  return (data.items || []).find((ev) => ev.status !== 'cancelled') || null;
+}
+
+// Creates the meeting with a Google Meet link and any attachments. Google emails
+// the invitation to the attendees.
+async function createEvent(event) {
+  const q = `conferenceDataVersion=1&supportsAttachments=true&sendUpdates=all&fields=${encodeURIComponent(BOOKING_FIELDS)}`;
+  return api('calendar create', `${CAL}/${encodeURIComponent(calendarId())}/events?${q}`, { method: 'POST', json: event });
 }
 
 module.exports = {
-  enabled, ready, sign, verify, requestFolder, markFolder, listFiles, startUpload, uploadChunk, shareFolder, findEvent, attachToEvent,
+  enabled, ready, calendarId, sign, verify, requestToken, requestFolder, markFolder, listFiles, startUpload, uploadChunk, shareFolder,
+  listEvents, findBooking, createEvent,
   GoogleError, _reset: () => { cached = { token: '', expires: 0 }; rootId = ''; health = { ok: false, at: 0 }; }
 };

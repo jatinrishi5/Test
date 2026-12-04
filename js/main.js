@@ -435,61 +435,262 @@
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (json) {
-        if (!r.ok || !json.ok) { var err = new Error(json.error || 'Request failed'); err.fields = json.fields; throw err; }
+        if (!r.ok || !json.ok) { var err = new Error(json.error || 'Request failed'); err.fields = json.fields; err.data = json; throw err; }
         return json;
       });
     }).finally(function () { if (timer) clearTimeout(timer); });
   }
   function pageSource() { return location.origin + location.pathname; }
 
-  // ---------- Cal.com booking calendar (shown after the form) ----------
-  // Set CAL_LINK to your Cal.com "username/event-slug" to switch the calendar on.
-  // While it is empty, visitors see the "we'll email you to schedule" message instead.
-  var CAL_LINK = 'jatin-rishi-vsny7x/free-20-minute-consultation';
-  var calReady = false;
-  function loadCal() {
-    if (calReady) return;
-    calReady = true;
-    // Cal.com's official embed loader
-    (function (C, A, L) {
-      var p = function (a, ar) { a.q.push(ar); };
-      var d = C.document;
-      C.Cal = C.Cal || function () {
-        var cal = C.Cal; var ar = arguments;
-        if (!cal.loaded) { cal.ns = {}; cal.q = cal.q || []; d.head.appendChild(d.createElement('script')).src = A; cal.loaded = true; }
-        if (ar[0] === L) {
-          var api = function () { p(api, arguments); };
-          var namespace = ar[1];
-          api.q = api.q || [];
-          if (typeof namespace === 'string') { cal.ns[namespace] = cal.ns[namespace] || api; p(cal.ns[namespace], ar); p(cal, ['initNamespace', namespace]); }
-          else p(cal, ar);
+  // ---------- Booking calendar (shown after the form) ----------
+  // Open times come from the firm's Google Calendar through /api/booking and are
+  // shown in the visitor's own time zone. Booking creates the meeting with a
+  // Google Meet link and any uploaded documents, and Google emails the invitation.
+  // On a preview link before Google is connected, example times are shown instead.
+  var booker = { token: '', email: '', first: '', notes: '', docs: 0, byDay: {}, keys: [], month: null, day: '', start: '', preview: false, busy: false };
+  var bookerEl = $('#booker');
+  var BOOK_MIN = 20;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function dayKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function keyDate(k) { var p = k.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function monthStart(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+  function fmtTime(d) { var h = d.getHours(); return ((h % 12) || 12) + ':' + pad2(d.getMinutes()) + (h < 12 ? ' am' : ' pm'); }
+  function fmtDay(d, year) {
+    var o = { weekday: 'long', month: 'long', day: 'numeric' };
+    if (year) o.year = 'numeric';
+    return d.toLocaleDateString('en-CA', o);
+  }
+  function tzName(style) {
+    try {
+      var p = new Intl.DateTimeFormat('en-CA', { timeZoneName: style }).formatToParts(new Date());
+      for (var i = 0; i < p.length; i++) if (p[i].type === 'timeZoneName') return p[i].value;
+    } catch (e) { /* older browser */ }
+    return '';
+  }
+  function bookerShow(step) {
+    ['pick', 'confirm', 'done'].forEach(function (s) { $('#booker-' + s).hidden = s !== step; });
+  }
+  function bookerStatus(text) {
+    var el = $('#booker-status');
+    el.textContent = text || '';
+    el.hidden = !text;
+    if (text) bookerShow('');
+  }
+  // When booking isn't possible, fall back to "we'll email you to schedule".
+  function bookerUnavailable(text) {
+    bookerEl.hidden = true;
+    setScheduling(false);
+    $('#success-title').textContent = 'Thanks' + (booker.first ? ', ' + booker.first : '') + '!';
+    $('#success-text').textContent = text;
+    if (booker.docs) showDocsStatus('Your documents were uploaded and sent to JRishiCPAs.', 'ok');
+  }
+  function setSlots(list) {
+    booker.byDay = {};
+    list.forEach(function (iso) {
+      var k = dayKey(new Date(iso));
+      (booker.byDay[k] = booker.byDay[k] || []).push(iso);
+    });
+    booker.keys = Object.keys(booker.byDay).sort();
+    booker.day = booker.keys[0] || '';
+    booker.month = monthStart(booker.day ? keyDate(booker.day) : new Date());
+  }
+  function renderMonth() {
+    var m = booker.month;
+    $('#booker-month').textContent = m.toLocaleDateString('en-CA', { month: 'long', year: 'numeric' });
+    var grid = $('#booker-days');
+    grid.textContent = '';
+    var today = dayKey(new Date());
+    var count = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    for (var i = 0; i < m.getDay(); i++) grid.appendChild(document.createElement('span'));
+    for (var d = 1; d <= count; d++) {
+      var date = new Date(m.getFullYear(), m.getMonth(), d);
+      var k = dayKey(date);
+      var n = (booker.byDay[k] || []).length;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'booker-date' + (k === today ? ' is-today' : '') + (k === booker.day ? ' is-selected' : '');
+      b.textContent = d;
+      b.disabled = !n;
+      b.setAttribute('aria-pressed', k === booker.day ? 'true' : 'false');
+      b.setAttribute('aria-label', fmtDay(date) + (n ? ', ' + n + ' time' + (n === 1 ? '' : 's') + ' available' : ', no times available'));
+      b.setAttribute('data-day', k);
+      grid.appendChild(b);
+    }
+    var first = booker.keys.length ? monthStart(keyDate(booker.keys[0])) : m;
+    var last = booker.keys.length ? monthStart(keyDate(booker.keys[booker.keys.length - 1])) : m;
+    $('#booker-prev').disabled = m.getTime() <= first.getTime();
+    $('#booker-next').disabled = m.getTime() >= last.getTime();
+  }
+  function renderTimes() {
+    var box = $('#booker-slots');
+    box.textContent = '';
+    if (!booker.day) { $('#booker-day').textContent = 'Pick a day'; return; }
+    $('#booker-day').textContent = fmtDay(keyDate(booker.day));
+    booker.byDay[booker.day].forEach(function (iso) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'booker-slot';
+      b.textContent = fmtTime(new Date(iso));
+      b.setAttribute('data-start', iso);
+      box.appendChild(b);
+    });
+  }
+  function pickDay(k) {
+    booker.day = k;
+    renderMonth();
+    renderTimes();
+  }
+  function chooseTime(iso) {
+    booker.start = iso;
+    var s = new Date(iso);
+    var e = new Date(s.getTime() + BOOK_MIN * 60000);
+    var tz = tzName('short');
+    $('#bc-when').textContent = fmtDay(s, true) + ', ' + fmtTime(s) + ' – ' + fmtTime(e) + (tz ? ' ' + tz : '');
+    $('#bc-email').textContent = booker.email;
+    $('#bc-docs-row').hidden = !booker.docs;
+    $('#bc-docs').textContent = booker.docs + ' document' + (booker.docs === 1 ? '' : 's') + ' attached to the invitation';
+    $('#booker-error').textContent = '';
+    bookerShow('confirm');
+    $('.booker-step-title', $('#booker-confirm')).focus();
+  }
+  function bookerDone(r) {
+    var s = new Date(r.start);
+    var tz = tzName('short');
+    var docs = r.attached || 0;
+    $('#bd-when').textContent = fmtDay(s, true) + ' at ' + fmtTime(s) + (tz ? ' ' + tz : '');
+    $('#bd-text').textContent = booker.preview
+      ? 'Preview mode: no meeting was booked and no invitation was sent.'
+      : (r.already ? 'You already have this call booked. ' : '') +
+        'Google is emailing your invitation' + (booker.email ? ' to ' + booker.email : '') +
+        (docs ? ' with your ' + (docs === 1 ? 'document' : docs + ' documents') + ' attached' : '') +
+        '. It has the Google Meet link for the call.';
+    var meet = $('#bd-meet');
+    meet.hidden = !r.meet;
+    if (r.meet) meet.href = r.meet;
+    bookerStatus('');
+    bookerShow('done');
+    $('#success-title').textContent = 'You’re booked' + (booker.first ? ', ' + booker.first : '') + '!';
+    $('#success-text').textContent = 'We look forward to talking with you.';
+    if (docs) showDocsStatus('Your documents are attached to the meeting invitation.', 'ok');
+    $('.booker-step-title', $('#booker-done')).focus();
+  }
+  // Example times for preview links: weekdays 9 am – 4:30 pm, with some taken.
+  function demoSlots() {
+    var out = [];
+    var base = new Date();
+    for (var i = 1; i <= 21; i++) {
+      var day = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+      if (day.getDay() === 0 || day.getDay() === 6) continue;
+      for (var j = 0; j < 16; j++) {
+        if ((i + j) % 4 === 0) continue;
+        out.push(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9 + Math.floor(j / 2), (j % 2) * 30).toISOString());
+      }
+    }
+    return out;
+  }
+  function loadSlots() {
+    bookerStatus('Loading available times…');
+    var url = API_BASE + '/api/booking?step=slots' + (booker.token ? '&token=' + encodeURIComponent(booker.token) : '');
+    var ctrl = 'AbortController' in window ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+    return fetch(url, { headers: { Accept: 'application/json' }, signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .catch(function () { return {}; })
+      .then(function (data) {
+        if (timer) clearTimeout(timer);
+        var later = ' We’ll email you' + (booker.email ? ' at ' + booker.email : '') + ' to set up a time.';
+        if (data.who) {
+          booker.email = data.who.email;
+          booker.first = String(data.who.name || '').trim().split(/\s+/)[0];
+          if (booker.resume) $('#success-title').textContent = 'Welcome back' + (booker.first ? ', ' + booker.first : '') + '! Pick a time.';
+          $('#success-text').textContent = 'Choose a time for your free 20-minute call below. You’ll get a calendar invitation at ' + booker.email + '.';
+        }
+        booker.preview = !data.enabled && !!data.preview;
+        $('#booker-preview').hidden = !booker.preview;
+        if (booker.preview) setSlots(demoSlots());
+        else if (data.expired) return bookerUnavailable('This booking link has expired. Please send the form again, or email us to book your call.');
+        else if (data.booked) return bookerDone(data.booked.start ? { start: data.booked.start, meet: data.booked.meet, already: true } : {});
+        else if (!data.enabled || !booker.token) return bookerUnavailable('We received your request, but online booking isn’t available right now.' + later);
+        else setSlots(data.slots || []);
+        if (!booker.keys.length) return bookerUnavailable('We received your request. There are no open times in the next few weeks.' + later);
+        bookerStatus('');
+        renderMonth();
+        renderTimes();
+        bookerShow('pick');
+      });
+  }
+  // Shows the booking calendar. opts: { token, email, first, notes, docs }.
+  function showBooker(opts) {
+    if (!bookerEl) return false;
+    booker.token = opts.token || '';
+    booker.email = opts.email || '';
+    booker.first = opts.first || '';
+    booker.notes = opts.notes || '';
+    booker.docs = opts.docs || 0;
+    booker.resume = !!opts.resume;
+    booker.busy = false;
+    $('#booker-tz').textContent = tzName('long') ? 'Times in ' + tzName('long') : 'Times in your local time zone';
+    bookerEl.hidden = false;
+    setScheduling(true);
+    loadSlots();
+    return true;
+  }
+  function resetBooker() {
+    if (!bookerEl) return;
+    bookerEl.hidden = true;
+    booker = { token: '', email: '', first: '', notes: '', docs: 0, byDay: {}, keys: [], month: null, day: '', start: '', preview: false, busy: false };
+    bookerStatus('');
+    setScheduling(false);
+  }
+  if (bookerEl) {
+    $('#booker-days').addEventListener('click', function (e) {
+      var b = e.target.closest('.booker-date');
+      if (!b || b.disabled) return;
+      pickDay(b.getAttribute('data-day'));
+      // On phones the times sit below the calendar: bring them into view.
+      if (window.innerWidth < 760) $('#booker-day').scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    });
+    $('#booker-slots').addEventListener('click', function (e) {
+      var b = e.target.closest('.booker-slot');
+      if (b) chooseTime(b.getAttribute('data-start'));
+    });
+    $('#booker-prev').addEventListener('click', function () {
+      booker.month = new Date(booker.month.getFullYear(), booker.month.getMonth() - 1, 1);
+      renderMonth();
+    });
+    $('#booker-next').addEventListener('click', function () {
+      booker.month = new Date(booker.month.getFullYear(), booker.month.getMonth() + 1, 1);
+      renderMonth();
+    });
+    $('#booker-back').addEventListener('click', function () {
+      bookerShow('pick');
+      var sel = $('.booker-slot[data-start="' + booker.start + '"]');
+      if (sel) sel.focus();
+    });
+    $('#booker-submit').addEventListener('click', function () {
+      if (booker.busy) return;
+      var btn = this;
+      booker.busy = true;
+      btn.disabled = true;
+      btn.textContent = 'Booking…';
+      $('#booker-error').textContent = '';
+      var done = booker.preview
+        ? new Promise(function (resolve) { setTimeout(function () { resolve({ ok: true, start: booker.start, meet: '', attached: 0 }); }, 600); })
+        : postJSON('/api/booking?step=book', { token: booker.token, start: booker.start, notes: booker.notes }, 30000);
+      done.then(bookerDone).catch(function (err) {
+        if (err && err.data && err.data.taken) {
+          loadSlots().then(function () {
+            $('#booker-day').textContent = 'Sorry, that time was just taken. Please pick another.';
+          });
           return;
         }
-        p(cal, ar);
-      };
-    })(window, 'https://app.cal.com/embed/embed.js', 'init');
-    window.Cal('init', 'consult', { origin: 'https://app.cal.com' });
-    window.Cal.ns.consult('ui', {
-      theme: 'light',
-      cssVarsPerTheme: { light: { 'cal-brand': '#101a30' } },
-      hideEventTypeDetails: false,
-      layout: 'month_view'
+        $('#booker-error').textContent = (err && err.data && err.data.error) || 'We couldn’t book that time just now. Please try again, or email us.';
+      }).finally(function () {
+        booker.busy = false;
+        btn.disabled = false;
+        btn.textContent = 'Confirm booking';
+      });
     });
-    // Hide our "Loading…" placeholder once the calendar is ready; offer the
-    // booking page as a fallback if it fails.
-    window.Cal.ns.consult('on', { action: 'linkReady', callback: function () { calLoaded(true); } });
-    window.Cal.ns.consult('on', { action: 'linkFailed', callback: function () { calLoaded(false); } });
-    // Once a time is booked, attach any uploaded documents to the calendar invite.
-    window.Cal.ns.consult('on', { action: 'bookingSuccessfulV2', callback: onBooked });
-    window.Cal.ns.consult('on', { action: 'bookingSuccessful', callback: onBooked });
-  }
-  var calTimer = null;
-  function calLoaded(ok) {
-    if (calTimer) { clearTimeout(calTimer); calTimer = null; }
-    var box = $('#cal-inline');
-    if (box) box.classList.remove('is-loading');
-    var fallback = $('#cal-fallback');
-    if (fallback && !ok) fallback.hidden = false;
   }
   // Puts the booking section into (or out of) its full-width scheduling layout.
   function setScheduling(on) {
@@ -497,37 +698,15 @@
     if (grid) grid.classList.toggle('is-scheduling', on);
     $('#intake-success').classList.toggle('is-scheduling', on);
   }
-  // Shows the calendar with the visitor's details pre-filled. Returns false when it's off.
-  function showCalendar(payload, services) {
-    var box = $('#cal-inline');
-    if (!CAL_LINK || !box) return false;
-    loadCal();
-    box.textContent = '';
-    box.hidden = false;
-    box.classList.add('is-loading');
-    var fallback = $('#cal-fallback');
-    if (fallback) fallback.hidden = true;
-    if (calTimer) clearTimeout(calTimer);
-    calTimer = setTimeout(function () { calLoaded(false); }, 15000);
-    setScheduling(true);
-    var notes = [services ? 'Services: ' + services : '', payload.phone ? 'Phone: ' + payload.phone : '', payload.message]
-      .filter(Boolean).join('\n').slice(0, 1000);
-    window.Cal.ns.consult('inline', {
-      elementOrSelector: '#cal-inline',
-      calLink: CAL_LINK,
-      config: { layout: 'month_view', name: payload.name, email: payload.email, notes: notes }
-    });
-    return true;
-  }
   // ---------- Documents (saved to the firm's Google Drive) ----------
   // The box appears only when /api/uploads says uploads are on (or, on a preview
   // link, in preview mode before Google is connected). Files are uploaded
-  // after the request is saved, then attached to the Google Calendar invite once
-  // the visitor books a time.
+  // after the request is saved, then attached to the meeting invitation when
+  // the visitor books a time in the booking calendar.
   var DOC_TYPES = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'heif', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt'];
   var DOC_MAX_FILES = 10, DOC_MAX_FILE = 10 * 1024 * 1024, DOC_MAX_TOTAL = 25 * 1024 * 1024;
   var docs = [];
-  var uploads = { checked: false, enabled: false, preview: false, token: '', count: 0, attaching: false, attached: false };
+  var uploads = { checked: false, enabled: false, preview: false, token: '', count: 0 };
   var docInput = $('#docs');
 
   function checkUploads() {
@@ -697,20 +876,6 @@
     if (failed.length) text += ' We couldn’t upload ' + failed.join(', ') + '; you can email ' + (failed.length === 1 ? 'it' : 'them') + ' to us.';
     showDocsStatus(text, failed.length ? 'warn' : 'ok');
   }
-  function onBooked(e) {
-    var data = (e && e.detail && e.detail.data) || {};
-    var start = data.startTime || (data.booking && data.booking.startTime) || data.date;
-    if (!start || !uploads.token || !uploads.count || uploads.attaching || uploads.attached) return;
-    uploads.attaching = true;
-    showDocsStatus('Attaching your documents to the meeting invite…');
-    postJSON('/api/uploads?step=attach', { token: uploads.token, startTime: start }, 45000).then(function (r) {
-      if (r.reason) throw new Error(r.reason);
-      uploads.attached = true;
-      showDocsStatus('Your documents are attached to the meeting invite. Google will email you the updated invitation.', 'ok');
-    }).catch(function () {
-      showDocsStatus('Your call is booked. We’ll add your documents to the invite shortly.', 'warn');
-    }).finally(function () { uploads.attaching = false; });
-  }
   if (docInput) {
     var zone = $('#dropzone');
     docInput.addEventListener('change', function () {
@@ -826,7 +991,7 @@
       if (submitError) submitError.textContent = '';
 
       postJSON('/api/consultation', payload).then(function (json) {
-        uploads.token = (json && json.uploadToken) || '';
+        uploads.token = (json && json.token) || '';
         if (!docs.length) return 0;
         if (!uploads.token) return uploads.preview ? -2 : -1; // uploads aren't available right now
         return uploadAll(uploads.token, submitBtn).then(function (ok) {
@@ -835,7 +1000,9 @@
           return ok;
         });
       }).then(function (uploaded) {
-        var calendarOn = showCalendar(payload, services);
+        var notes = [services ? 'Services: ' + services : '', payload.phone ? 'Phone: ' + payload.phone : '', payload.message]
+          .filter(Boolean).join('\n').slice(0, 1000);
+        var calendarOn = showBooker({ token: uploads.token, email: payload.email, first: firstName, notes: notes, docs: uploaded > 0 ? uploaded : 0 });
         docsSummary(uploaded, calendarOn);
         if (calendarOn) {
           $('#success-title').textContent = 'Thanks, ' + firstName + '! Now pick a time.';
@@ -876,15 +1043,10 @@
       $$('.error', form).forEach(function (el) { el.textContent = ''; });
       updateGroups();
       showStep(1);
-      var calBox = $('#cal-inline');
-      if (calBox) { calBox.hidden = true; calBox.textContent = ''; calBox.classList.remove('is-loading'); }
-      if (calTimer) { clearTimeout(calTimer); calTimer = null; }
-      var calFallback = $('#cal-fallback');
-      if (calFallback) calFallback.hidden = true;
-      setScheduling(false);
+      resetBooker();
       docs = [];
       renderDocs();
-      uploads.token = ''; uploads.count = 0; uploads.attached = false;
+      uploads.token = ''; uploads.count = 0;
       showDocsStatus('');
       success.hidden = true;
       form.hidden = false;
@@ -908,6 +1070,20 @@
 
     updateGroups();
     showStep(1);
+
+    // The "Choose a time" link in the confirmation email (?book=<token>#book) opens
+    // the booking calendar directly, for anyone who closed the page before booking.
+    var resume = '';
+    try { resume = new URLSearchParams(location.search).get('book') || ''; } catch (e) { /* old browser */ }
+    if (resume && bookerEl) {
+      if (history.replaceState) history.replaceState(null, '', location.pathname + location.hash);
+      form.hidden = true;
+      success.hidden = false;
+      $('#success-title').textContent = 'Pick a time for your call';
+      $('#success-text').textContent = 'Choose a time for your free 20-minute call below.';
+      showBooker({ token: resume, resume: true });
+      setTimeout(function () { $('#book .intake-card').scrollIntoView({ block: 'start' }); }, 60);
+    }
   }
 
   // ---------- Newsletter ----------
