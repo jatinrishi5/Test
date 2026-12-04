@@ -148,7 +148,7 @@ function safeFirstName(name) {
   return /^[\p{L}][\p{L}'’.-]{0,29}$/u.test(first) ? first : '';
 }
 
-async function sendClientConfirmation(row) {
+async function sendClientConfirmation(row, opts) {
   // Sender, in order of preference:
   //   1. CLIENT_FROM: an address on a domain verified in Resend (the long-term setup)
   //   2. GMAIL_USER + GMAIL_APP_PASSWORD: send through Gmail for the time being
@@ -161,11 +161,11 @@ async function sendClientConfirmation(row) {
   const situations = (row.situations || []).map((s) => SITUATION_LABELS[s]).filter(Boolean);
   const type = TYPE_LABELS[row.client_type] || '';
   const site = SITE_URL();
-  // When self-scheduling is on (BOOKING_URL = the Cal.com booking page), say so
-  // and offer a button for anyone who closed the page before picking a time.
-  const bookingUrl = /^https:\/\//.test(process.env.BOOKING_URL || '') ? process.env.BOOKING_URL : '';
+  // When the booking calendar is on, offer a button back to it (with this request's
+  // token, valid 7 days) for anyone who closed the page before picking a time.
+  const bookingUrl = opts && /^https:\/\//.test(opts.bookUrl || '') ? opts.bookUrl : '';
   const intro = bookingUrl
-    ? 'Thank you for booking a free 20-minute consultation with JRishiCPAs. Your request has reached us. If you picked a time, your calendar invitation is on its way. If not, you can choose one anytime:'
+    ? 'Thank you for booking a free 20-minute consultation with JRishiCPAs. Your request has reached us. If you picked a time, your calendar invitation is on its way. If not, you can choose one within the next 7 days:'
     : 'Thank you for booking a free 20-minute consultation with JRishiCPAs. Your request has reached us, and we’ll email you shortly to arrange a time for your call.';
   const step1 = bookingUrl ? 'Pick a time for your call, if you haven’t already.' : 'We’ll email you to arrange a time that suits you.';
 
@@ -286,4 +286,4 @@ async function sendPaymentConfirmation(p) {
   return resendFrom ? sendEmail({ from: resendFrom, ...message }) : sendViaGmail(message);
 }
 
-module.exports = { sendAlert, sendClientConfirmation, sendPaymentConfirmation, formatMoney, SITUATION_LABELS, TYPE_LABELS, torontoTime, oneLine };
+module.exports = { sendAlert, sendClientConfirmation, sendPaymentConfirmation, formatMoney, SITUATION_LABELS, TYPE_LABELS, torontoTime, oneLine, SITE_URL };

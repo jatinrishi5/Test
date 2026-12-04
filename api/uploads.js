@@ -5,11 +5,10 @@
 //   POST ?step=start     { token, name, size } → { sid, chunkSize }
 //   POST ?step=chunk&sid=…&offset=…  raw file bytes (≤ 4 MiB per request)
 //   POST ?step=complete  { token } → alerts the firm with a link to the folder
-//   POST ?step=attach    { token, startTime } → attaches the files to the Google
-//                        Calendar event Cal.com created and shares them with the client
 //
 // The token comes from /api/consultation after the request is saved. Files go
 // to the firm's Google Drive, one folder per request, and never touch Supabase.
+// /api/booking attaches them to the meeting invite when the client books a time.
 // Bytes are relayed in chunks because Vercel caps a request body at 4.5 MB.
 const { cors, send, clean, EMAIL } = require('./_supabase');
 const { sendAlert, oneLine } = require('./_notify');
@@ -63,8 +62,8 @@ function folderName(t) {
 }
 
 function uploadToken(req, b) {
-  const t = g.verify(b.token);
-  return t && t.t === 'u' && typeof t.r === 'string' && /^[0-9a-f-]{36}$/.test(t.r) && EMAIL.test(t.e || '') ? t : null;
+  const t = g.requestToken(b.token);
+  return t && EMAIL.test(t.e) ? t : null;
 }
 
 function logError(step, err) {
@@ -134,52 +133,6 @@ async function complete(req, res) {
   return send(res, 200, { ok: true, count: files.length });
 }
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function attach(req, res) {
-  const b = await readJson(req);
-  const t = uploadToken(req, b);
-  if (!t) return send(res, 401, { error: 'Expired' });
-  const startMs = Date.parse(clean(b.startTime, 40));
-  if (!Number.isFinite(startMs) || startMs < Date.now() - 3600 * 1000 || startMs > Date.now() + 180 * 86400 * 1000) {
-    return send(res, 400, { error: 'Invalid meeting time' });
-  }
-  const folder = await g.requestFolder(t.r);
-  if (!folder) return send(res, 200, { ok: true, attached: 0 });
-  const files = await g.listFiles(folder.id);
-  if (!files.length) return send(res, 200, { ok: true, attached: 0 });
-
-  // Cal.com adds the event to Google Calendar as it confirms the booking; allow a few seconds.
-  let event = null;
-  for (let i = 0; i < 4 && !event; i++) {
-    if (i) await wait(2500);
-    event = await g.findEvent(new Date(startMs).toISOString(), t.e);
-  }
-  if (!event) {
-    // Usually the client changed their email in the calendar. Tell the firm so the
-    // files can be attached by hand.
-    await sendAlert({
-      subject: `Attach documents by hand: ${oneLine(t.n || t.e, 80)}`,
-      title: 'Couldn’t attach documents to the meeting automatically',
-      replyTo: t.e,
-      rows: [
-        ['Name', t.n],
-        ['Email', t.e],
-        ['Meeting', new Date(startMs).toLocaleString('en-CA', { timeZone: 'America/Toronto', dateStyle: 'medium', timeStyle: 'short' }) + ' ET'],
-        ['Files', files.map((f) => f.name).join('\n')]
-      ],
-      link: { href: folder.webViewLink, label: 'Open in Google Drive' },
-      footer: 'No Google Calendar event at that time lists this email as a guest. Attach the files from Drive to the event, or share the folder with the client.'
-    });
-    return send(res, 200, { ok: true, attached: 0, reason: 'event_not_found' });
-  }
-
-  // Share first so the client can open the files from the invite as soon as it arrives.
-  try { await g.shareFolder(folder.id, t.e); } catch (e) { logError('share', e); }
-  const attached = await g.attachToEvent(event, files);
-  return send(res, 200, { ok: true, attached, total: files.length });
-}
-
 async function handler(req, res) {
   cors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -202,7 +155,6 @@ async function handler(req, res) {
     if (step === 'start') return await start(req, res);
     if (step === 'chunk') return await chunk(req, res, query);
     if (step === 'complete') return await complete(req, res);
-    if (step === 'attach') return await attach(req, res);
     return send(res, 404, { error: 'Not found' });
   } catch (err) {
     logError(step, err);

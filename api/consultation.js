@@ -1,10 +1,11 @@
 // POST /api/consultation
 // Saves a free-consultation request from the booking form to Supabase.
-// When document uploads are on, the response includes a short-lived upload token
-// for /api/uploads.
+// When Google is connected, the response includes a request token for document
+// uploads (/api/uploads) and the booking calendar (/api/booking). The client's
+// confirmation email carries it too, in a "Choose a time" link valid for 7 days.
 const crypto = require('crypto');
 const { cors, send, clean, body, insert, EMAIL } = require('./_supabase');
-const { sendAlert, sendClientConfirmation, SITUATION_LABELS, TYPE_LABELS, torontoTime, oneLine } = require('./_notify');
+const { sendAlert, sendClientConfirmation, SITUATION_LABELS, TYPE_LABELS, torontoTime, oneLine, SITE_URL } = require('./_notify');
 const google = require('./_google');
 
 const CLIENT_TYPES = ['personal', 'business', 'both'];
@@ -51,9 +52,15 @@ module.exports = async (req, res) => {
       return send(res, 502, { error: FAILED });
     }
 
+    const now = Date.now();
+    const token = google.enabled()
+      ? google.sign({ t: 'u', r: crypto.randomUUID(), e: row.email, n: row.name, i: now, x: now + 7 * 86400 * 1000 })
+      : undefined;
+    const bookUrl = token ? `${SITE_URL()}/?book=${encodeURIComponent(token)}#book` : '';
+
     // Saved. Now alert the firm and confirm to the client, in parallel
     // (best effort, each capped at a few seconds).
-    await Promise.all([sendClientConfirmation(row), sendAlert({
+    await Promise.all([sendClientConfirmation(row, { bookUrl }), sendAlert({
       subject: `New consultation request from ${oneLine(row.name, 80)}`,
       title: 'New free-consultation request',
       replyTo: row.email,
@@ -70,11 +77,7 @@ module.exports = async (req, res) => {
       ],
       footer: `Reply to this email to answer ${oneLine(row.name, 80)} directly.`
     })]);
-    const now = Date.now();
-    const uploadToken = google.enabled()
-      ? google.sign({ t: 'u', r: crypto.randomUUID(), e: row.email, n: row.name, i: now, x: now + 6 * 3600 * 1000 })
-      : undefined;
-    return send(res, 201, { ok: true, uploadToken });
+    return send(res, 201, { ok: true, token });
   } catch (err) {
     console.error('consultation handler error', err.message);
     return send(res, 500, { error: FAILED });
