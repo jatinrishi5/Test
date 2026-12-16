@@ -63,7 +63,7 @@ Until a domain is verified in Resend, the `onboarding@resend.dev` sender can onl
 | Services | Nine services in an explorer |
 | Who we help | Six client situations, each linking to the services that fit |
 | How it works | Four-step process |
-| Tax Centre | CRA deadline countdown for the 2026 tax year and a personal/business document checklist |
+| Tax Centre | Countdown to the next CRA deadline, the upcoming dates, and a personal/business document checklist |
 | About & founder | Firm values and Jatin Rishi's founder profile |
 | FAQ | Searchable accordion |
 | Book a consultation | 3-step intake form, saved to Supabase, with optional document upload, then the site's own booking calendar (Google Calendar + Google Meet) |
@@ -75,6 +75,8 @@ Until a domain is verified in Resend, the `onboarding@resend.dev` sender can onl
 index.html      All page sections
 css/styles.css  Styles and responsive layout
 js/main.js      Menu, hero switcher, service explorer, accordion, deadlines, checklist, forms
+blog.html       Blog index (list of articles)
+blog/           One HTML file per article
 api/            Vercel Functions for the forms
 vercel.json     Security headers
 images/         Founder photo and software logos
@@ -85,7 +87,30 @@ images/         Founder photo and software logos
 - The address, phone number and email are placeholders (also `CONTACT_EMAIL` in `js/main.js`, used for the "Email us instead" fallback).
 - Email alerts use Resend's test sender until you verify a domain in Resend (see Backend above).
 - Point the "Client portal" links (`#portal`) at your practice-management portal.
-- Update the CRA deadline list each tax year (`data-date` attributes in `index.html`).
+
+## CRA deadlines (Tax Centre and the hero banner)
+
+The deadline banner, the countdown and the list of dates are worked out in `js/main.js` (`craDeadlines`) from the CRA's standing rules, so they move to the next deadline on their own and never need a yearly update:
+
+- Quarterly instalments: March 15, June 15, September 15 and December 15
+- T4, T4A and T5 slips: last day of February
+- RRSP contributions: 60 days after December 31
+- T3 trust returns (December 31 year end): 90 days after December 31
+- Personal returns and balances owing: April 30
+- Self-employed filing: June 15
+- T2 corporate returns (December 31 year end): June 30
+
+A date that falls on a weekend, Good Friday, Easter Monday or Canada Day moves to the next business day, as the CRA allows. The FAQ answer about filing deadlines updates its years the same way. If the CRA changes a rule, edit the `rules` list in `craDeadlines`. Without JavaScript, the Tax Centre shows a general list with no years.
+
+## Blog
+
+`blog.html` lists the articles; each article is its own page in `blog/`.
+
+To add a post:
+
+1. Copy one of the files in `blog/`, give it a short name (for example `blog/home-office-expenses.html`) and change the title, description, tag, date, read time and article text. Keep the "General information only" note at the end.
+2. Add a card for it at the top of the list in `blog.html` (newest first), copying an existing `<article class="post-card">` and pointing it at the new file.
+3. Optionally update the "More from the blog" cards at the bottom of the other posts.
 
 ## Booking calendar (the site's own, on Google Calendar)
 
