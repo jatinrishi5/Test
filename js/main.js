@@ -269,29 +269,99 @@
     }
   }
 
-  // ---------- CRA deadlines: countdown, past and next ----------
-  var today = new Date();
-  today.setHours(0, 0, 0, 0);
-  var next = null;
-  $$('#deadlines li').forEach(function (li) {
-    var parts = li.getAttribute('data-date').split('-');
-    var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
-    if (d < today) li.classList.add('is-past');
-    else if (!next) { next = { li: li, date: d }; li.classList.add('is-next'); }
-  });
-  if (next) {
-    var days = Math.round((next.date - today) / 86400000);
-    var label = next.li.querySelector('time').textContent;
-    var shortLabel = label.replace(/, \d{4}$/, '');
-    $('#cd-days').textContent = days;
-    $('#cd-unit').textContent = days === 1 ? 'day' : 'days';
-    $('#cd-what').textContent = label + ' · ' + next.li.getAttribute('data-short');
-    $('#chip-date').textContent = shortLabel;
-    $('#chip-days').textContent = days === 0 ? 'today' : days + (days === 1 ? ' day' : ' days');
-  } else {
-    $('.countdown').hidden = true;
-    $('.deadline-chip').hidden = true;
-  }
+  // ---------- CRA deadlines: worked out from the CRA's rules, so they never go stale ----------
+  // Each year: instalments on the 15th of Mar/Jun/Sep/Dec, T4/T4A/T5 slips on the last day of
+  // February, RRSP on day 60, T3 on day 90, personal returns Apr 30, self-employed Jun 15 and
+  // T2 (December 31 year end) Jun 30. A date on a weekend or holiday moves to the next business day.
+  var craDeadlines = (function () {
+    var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    function ymd(d) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+    function easter(y) { // Gregorian Easter Sunday
+      var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+      var f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+      var i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+      return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+    }
+    function holidays(y) { // the federal holidays that can touch these dates
+      var e = easter(y), out = {};
+      out[ymd(new Date(y, e.getMonth(), e.getDate() - 2))] = 1; // Good Friday
+      out[ymd(new Date(y, e.getMonth(), e.getDate() + 1))] = 1; // Easter Monday
+      var canada = new Date(y, 6, 1);
+      out[ymd(canada.getDay() === 0 ? new Date(y, 6, 2) : canada)] = 1; // Canada Day (observed)
+      return out;
+    }
+    function businessDay(d) {
+      var hol = holidays(d.getFullYear());
+      while (d.getDay() === 0 || d.getDay() === 6 || hol[ymd(d)]) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      return d;
+    }
+    function forYear(y) {
+      var p = y - 1, rules = [
+        [new Date(y, 0, 60), 'RRSP deadline', 'Last day for RRSP contributions you can deduct on your ' + p + ' return'],
+        [new Date(y, 2, 0), 'T4/T5 slips due', 'T4, T4A and T5 slips for ' + p + ' due to recipients and the CRA'],
+        [new Date(y, 2, 15), 'First quarterly instalment', 'First quarterly instalment for individuals who pay by instalments'],
+        [new Date(y, 0, 90), 'T3 trust returns due', 'T3 returns for trusts with a December 31, ' + p + ' year end'],
+        [new Date(y, 3, 30), 'Personal returns and balances due', p + ' personal tax returns due, and any balance owing must be paid, including for the self-employed'],
+        [new Date(y, 5, 15), 'Self-employed filing deadline', p + ' filing deadline for self-employed individuals and their spouses'],
+        [new Date(y, 5, 15), 'second instalment', 'Second quarterly instalment also due'],
+        [new Date(y, 5, 30), 'T2 corporate returns due', 'T2 returns for corporations with a December 31, ' + p + ' year end'],
+        [new Date(y, 8, 15), 'Third quarterly instalment', 'Third quarterly instalment for individuals who pay by instalments'],
+        [new Date(y, 11, 15), 'Fourth quarterly instalment', 'Fourth quarterly instalment for individuals who pay by instalments']
+      ];
+      return rules.map(function (r) { return { date: businessDay(r[0]), short: r[1], long: r[2] }; });
+    }
+    return function (from, count) {
+      var y = from.getFullYear(), all = forYear(y).concat(forYear(y + 1)), merged = [];
+      all.sort(function (a, b) { return a.date - b.date; });
+      all.forEach(function (it) { // same day: one entry ("RRSP deadline, T4/T5 slips due")
+        var last = merged[merged.length - 1];
+        if (last && ymd(last.date) === ymd(it.date)) { last.short += ', ' + it.short; last.long += '. ' + it.long; }
+        else merged.push({ date: it.date, short: it.short, long: it.long });
+      });
+      return merged.filter(function (it) { return it.date >= from; }).slice(0, count).map(function (it) {
+        var d = it.date;
+        it.label = MONTHS[d.getMonth()] + ' ' + d.getDate();
+        it.labelYear = it.label + ', ' + d.getFullYear();
+        it.iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        return it;
+      });
+    };
+  })();
+
+  (function () {
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var items = craDeadlines(today, 6);
+    var list = $('#deadlines');
+    if (!items.length || !list) return;
+    list.innerHTML = '';
+    items.forEach(function (it, i) {
+      var li = document.createElement('li');
+      if (i === 0) li.className = 'is-next';
+      var t = document.createElement('time');
+      t.setAttribute('datetime', it.iso);
+      t.textContent = it.labelYear;
+      var s = document.createElement('span');
+      s.textContent = it.long;
+      li.appendChild(t); li.appendChild(s); list.appendChild(li);
+    });
+    var next = items[0], days = Math.round((next.date - today) / 86400000);
+    var cd = $('.countdown'), chip = $('.deadline-chip');
+    if (cd) {
+      if (days === 0) { $('.cd-label', cd).textContent = 'Deadline'; $('#cd-days').textContent = 'Today'; $('#cd-unit').textContent = ''; }
+      else { $('#cd-days').textContent = days; $('#cd-unit').textContent = days === 1 ? 'day' : 'days'; }
+      $('#cd-what').textContent = next.labelYear + ' · ' + next.short;
+      cd.hidden = false;
+    }
+    if (chip) {
+      $('#chip-date').textContent = next.label;
+      $('#chip-days').textContent = days === 0 ? 'today' : days + (days === 1 ? ' day' : ' days');
+      chip.hidden = false;
+    }
+    // FAQ: "For the 2026 tax year, returns are due April 30, 2027" rolls over after April 30
+    var taxYear = today.getFullYear() - (today < new Date(today.getFullYear(), 4, 1) ? 1 : 0);
+    $$('.js-tax-year').forEach(function (el) { el.textContent = taxYear; });
+    $$('.js-file-year').forEach(function (el) { el.textContent = taxYear + 1; });
+  })();
 
   // ---------- Document checklist: counter + ring ----------
   var CIRC = 2 * Math.PI * 18;

@@ -197,6 +197,10 @@ body::before {
 }
 .site-nav a:not(.btn):hover::after, .site-nav a.active::after { transform: scaleX(1); }
 .site-nav a.active { color: var(--accent); }
+@media (min-width: 901px) and (max-width: 1020px) {
+  .site-nav a:not(.btn) { padding-inline: .55rem; white-space: nowrap; }
+  .site-nav a:not(.btn)::after { left: .55rem; right: .55rem; }
+}
 .site-nav .nav-portal { display: none; }
 .site-nav .nav-cta { margin-left: .6rem; }
 
@@ -539,6 +543,7 @@ body::before {
 .cd-days .figure { font-family: var(--font-display); color: var(--star); }
 .cd-what { color: var(--on-ink-muted); font-size: .95rem; }
 
+.countdown[hidden], .deadline-chip[hidden] { display: none; }
 .deadlines { list-style: none; margin: 0; padding: 0; position: relative; }
 .deadlines li { position: relative; display: grid; grid-template-columns: 7.5rem 1fr; gap: .2rem 1rem; padding: .8rem 0 .8rem 1.6rem; border-bottom: 1px solid var(--rule); align-items: baseline; }
 .deadlines li:last-child { border-bottom: 0; }
@@ -1186,4 +1191,43 @@ button[type="submit"]:disabled { opacity: .7; cursor: progress; }
 .legal p, .legal li { line-height: 1.65; }
 .legal ul { margin: 0 0 1rem; padding-left: 1.2rem; }
 .legal li + li { margin-top: .45rem; }
-.legal a { color: var(--accent); }
+.legal a:not(.btn) { color: var(--accent); }
+
+/* ---------- Blog ---------- */
+.blog-grid { display: grid; gap: 1.25rem; }
+@media (min-width: 760px) { .blog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .blog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.post-card {
+  position: relative; display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: 1.5rem;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 18px; box-shadow: var(--shadow);
+  transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s var(--ease);
+}
+.post-card:hover, .post-card:focus-within { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: rgba(197, 164, 109, .55); }
+.post-tag, .post-card .post-tag { margin: 0; font-family: var(--font-mono); font-size: .72rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.post-card h2, .post-card h3 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 1.35rem; line-height: 1.25; letter-spacing: -.012em; }
+.post-card h2 a, .post-card h3 a { color: var(--ink); text-decoration: none; }
+.post-card h2 a::after, .post-card h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.post-card h2 a:focus-visible, .post-card h3 a:focus-visible { outline: none; }
+.post-card:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; }
+.post-card p { margin: 0; color: var(--muted); line-height: 1.6; }
+.post-card .post-meta { margin-top: auto; padding-top: .4rem; font-size: .86rem; }
+.post-read { font-weight: 600; color: var(--accent); }
+.post-meta { color: var(--muted); font-size: .9rem; }
+.post-hero .post-meta { margin: .9rem 0 0; }
+.post { max-width: 46rem; margin-inline: auto; }
+.post h2 { margin-top: 2.1rem; }
+.post > p:first-child { font-size: 1.08rem; }
+.post-cta {
+  display: grid; gap: .9rem; justify-items: start; margin-top: 2.5rem; padding: 1.5rem;
+  background: var(--paper); border: 1px solid var(--rule); border-radius: 16px;
+}
+.post-cta h2, .legal .post-cta h2 { margin: 0; font-size: 1.25rem; }
+.post-cta p { margin: 0; color: var(--muted); }
+.post-note { margin: 1.5rem 0 0; font-size: .86rem; color: var(--muted); }
+.blog-cta { max-width: 46rem; margin: 2.5rem auto 0; text-align: center; justify-items: center; }
+.post-more { max-width: 46rem; margin: 2.5rem auto 0; }
+.post-more h2 { margin: 0 0 1rem; font-size: 1.15rem; }
+.post-more .blog-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .post-more .blog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.post-more .post-card h3 { font-size: 1.15rem; }
+@media (prefers-reduced-motion: reduce) { .post-card, .post-card:hover { transition: none; transform: none; } }
