@@ -43,7 +43,7 @@ function logError(step, err) {
 
 async function slots(req, res, query) {
   if (!(await g.ready())) {
-    return send(res, 200, { enabled: false, preview: process.env.VERCEL_ENV !== 'production' });
+    return send(res, 200, { enabled: false, preview: process.env.VERCEL_ENV !== 'production', closed: sched.closedDays(Date.now()) });
   }
   const out = { enabled: true, timeZone: sched.TZ, duration: sched.DURATION_MIN };
   if (query.token) {
