@@ -645,12 +645,14 @@
     $('.booker-step-title', $('#booker-done')).focus();
   }
   // Example times for preview links: weekdays 9 am – 4:30 pm, with some taken.
-  function demoSlots() {
+  function demoSlots(closed) {
     var out = [];
     var base = new Date();
     for (var i = 1; i <= 21; i++) {
       var day = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
       if (day.getDay() === 0 || day.getDay() === 6) continue;
+      var key = day.getFullYear() + '-' + ('0' + (day.getMonth() + 1)).slice(-2) + '-' + ('0' + day.getDate()).slice(-2);
+      if (closed.indexOf(key) !== -1) continue;
       for (var j = 0; j < 16; j++) {
         if ((i + j) % 4 === 0) continue;
         out.push(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9 + Math.floor(j / 2), (j % 2) * 30).toISOString());
@@ -677,7 +679,7 @@
         }
         booker.preview = !data.enabled && !!data.preview;
         $('#booker-preview').hidden = !booker.preview;
-        if (booker.preview) setSlots(demoSlots());
+        if (booker.preview) setSlots(demoSlots(data.closed || []));
         else if (data.expired) return bookerUnavailable('This booking link has expired. Please send the form again, or email us to book your call.');
         else if (data.booked) return bookerDone(data.booked.start ? { start: data.booked.start, meet: data.booked.meet, already: true } : {});
         else if (!data.enabled || !booker.token) return bookerUnavailable('We received your request, but online booking isn’t available right now.' + later);
@@ -1229,6 +1231,22 @@
     window.addEventListener('load', fillMarquee);
     fillMarquee();
   }
+
+  // ---------- Google reviews ----------
+  // Paste the links from the firm's Google Business Profile here. The reviews box in the
+  // About section stays hidden until `read` is filled in. See "Google reviews" in README.md.
+  var GOOGLE_REVIEWS = {
+    read: '',  // the profile's share link
+    write: ''  // the "Get more reviews" link
+  };
+  (function () {
+    var box = $('#google-reviews');
+    if (!box || !/^https:\/\//.test(GOOGLE_REVIEWS.read)) return;
+    $('#reviews-read').href = GOOGLE_REVIEWS.read;
+    var write = $('#reviews-write');
+    if (/^https:\/\//.test(GOOGLE_REVIEWS.write)) write.href = GOOGLE_REVIEWS.write; else write.hidden = true;
+    box.hidden = false;
+  })();
 
   // ---------- Footer year ----------
   var year = $('#year');

@@ -605,6 +605,20 @@ body::before {
 .founder-copy blockquote { margin: 0 0 1.5rem; padding-left: 1.1rem; border-left: 3px solid var(--accent); }
 .founder-copy blockquote p { margin: 0; font-size: 1.08rem; color: var(--text); line-height: 1.6; max-width: 40rem; }
 
+.founder-facts { display: grid; gap: .55rem; margin: 0 0 1.5rem; }
+.founder-facts div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .2rem 1rem; }
+.founder-facts dt { font-weight: 600; font-size: .92rem; color: var(--accent); }
+.founder-facts dd { margin: 0; color: var(--text); line-height: 1.5; }
+@media (max-width: 480px) { .founder-facts div { grid-template-columns: 1fr; } }
+.reviews-cta {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; margin-top: 1.5rem; padding: 1.5rem 1.75rem;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 18px; box-shadow: var(--shadow);
+}
+.reviews-cta[hidden], .reviews-links [hidden] { display: none; }
+.reviews-cta h3, .reviews-cta p { margin: 0; }
+.reviews-cta p { margin-top: .3rem; color: var(--muted); }
+.reviews-links { display: flex; flex-wrap: wrap; gap: .75rem; }
+
 /* ---------- FAQ ---------- */
 .faq-grid { display: grid; gap: 2.5rem; }
 @media (min-width: 960px) { .faq-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 4rem; align-items: start; } .faq-intro { position: sticky; top: calc(var(--header-h) + 2rem); } }
@@ -940,6 +954,7 @@ body::before {
   .founder-copy .role { grid-column: 2; margin: .1rem 0 0; align-self: start; font-size: .9rem; }
   .founder-copy blockquote { grid-column: 1 / -1; margin: 1.25rem 0; }
   .founder-copy blockquote p { font-size: 1rem; }
+  .founder-copy .founder-facts { grid-column: 1 / -1; }
   .founder-copy .btn { grid-column: 1 / -1; width: 100%; }
 
   /* FAQ */

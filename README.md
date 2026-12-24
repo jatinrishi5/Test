@@ -77,6 +77,8 @@ css/styles.css  Styles and responsive layout
 js/main.js      Menu, hero switcher, service explorer, accordion, deadlines, checklist, forms
 blog.html       Blog index (list of articles)
 blog/           One HTML file per article
+sitemap.xml     Pages for search engines (add new pages here)
+robots.txt      Points search engines to the sitemap
 api/            Vercel Functions for the forms
 vercel.json     Security headers
 images/         Founder photo and software logos
@@ -108,9 +110,18 @@ A date that falls on a weekend, Good Friday, Easter Monday or Canada Day moves t
 
 To add a post:
 
-1. Copy one of the files in `blog/`, give it a short name (for example `blog/home-office-expenses.html`) and change the title, description, tag, date, read time and article text. Keep the "General information only" note at the end.
+1. Copy one of the files in `blog/`, give it a short name (for example `blog/home-office-expenses.html`) and change the title, description, tag, date, read time and article text. In the page's `<head>`, also change the `canonical` link, the `og:` tags and the `application/ld+json` block (title, description, address, dates). Link key facts to canada.ca, and keep the "General information only" note at the end.
 2. Add a card for it at the top of the list in `blog.html` (newest first), copying an existing `<article class="post-card">` and pointing it at the new file.
-3. Optionally update the "More from the blog" cards at the bottom of the other posts.
+3. Add the page to `sitemap.xml`.
+4. Optionally update the "More from the blog" cards at the bottom of the other posts.
+
+## Search engines and link previews
+
+Every page has a canonical address and preview tags (title, description and `images/share.png`). The home page also describes the firm and founder for search engines, and each article describes itself. They all use `https://jrishicpas.vercel.app/`; if the site moves to its own domain, replace that address in the HTML files, `sitemap.xml` and `robots.txt`. The placeholder phone and address are deliberately left out of the firm's description; add the real ones when you have them.
+
+## Google reviews
+
+The reviews box in the About section is hidden until you have a Google Business Profile. Then, in `js/main.js`, fill in `GOOGLE_REVIEWS`: `read` is the profile's share link and `write` is the link from "Get more reviews".
 
 ## Booking calendar (the site's own, on Google Calendar)
 
@@ -140,6 +151,8 @@ To block time (a holiday, a vacation), add an event to the Google Calendar and l
 | --- | --- |
 | `api/booking.js` | `slots` and `book` steps. Only accepts the signed request token from `/api/consultation` |
 | `api/_schedule.js` | Availability rules and time-zone arithmetic |
+
+Ontario's nine public holidays are closed automatically every year (`holidays` in `api/_schedule.js`), including the next weekday when one falls on a weekend. Set `CLOSED_ON_HOLIDAYS` to `false` to take calls on holidays. For other days off, add an all-day event marked Busy to the calendar.
 
 ## Client documents (booking form)
 

@@ -15,6 +15,9 @@ const HOURS = {
   4: [['09:00', '17:00']],
   5: [['09:00', '17:00']]
 };
+// No bookings on Ontario's public holidays (or the next weekday when one falls on a
+// weekend). Set to false to take calls on holidays.
+const CLOSED_ON_HOLIDAYS = true;
 
 // ---------- Time zone arithmetic (no libraries) ----------
 const fmt = new Intl.DateTimeFormat('en-US', {
@@ -43,6 +46,59 @@ function toUtc(y, m, d, h, mi) {
 }
 const hm = (s) => s.split(':').map(Number);
 
+// ---------- Ontario public holidays, worked out for any year ----------
+const iso = (d) => d.toISOString().slice(0, 10);
+const utc = (y, m, d) => new Date(Date.UTC(y, m - 1, d));
+// The nth given weekday of a month, e.g. nth(2027, 2, 1, 3) = third Monday of February.
+function nth(y, m, wd, n) {
+  const first = utc(y, m, 1).getUTCDay();
+  return utc(y, m, 1 + ((wd - first + 7) % 7) + (n - 1) * 7);
+}
+function easterSunday(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g0 = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g0 + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return utc(y, Math.floor(n / 31), (n % 31) + 1);
+}
+// Weekdays the firm is closed for a public holiday, as 'YYYY-MM-DD'.
+function holidays(y) {
+  const easter = easterSunday(y);
+  const victoria = utc(y, 5, 24);                                   // Monday before May 25
+  victoria.setUTCDate(24 - ((victoria.getUTCDay() + 6) % 7));
+  const out = new Set();
+  const days = [
+    utc(y, 1, 1),                                                   // New Year's Day
+    nth(y, 2, 1, 3),                                                // Family Day
+    new Date(easter.getTime() - 2 * 86400000),                      // Good Friday
+    victoria,                                                       // Victoria Day
+    utc(y, 7, 1),                                                   // Canada Day
+    nth(y, 9, 1, 1),                                                // Labour Day
+    nth(y, 10, 1, 2),                                               // Thanksgiving
+    utc(y, 12, 25),                                                 // Christmas Day
+    utc(y, 12, 26)                                                  // Boxing Day
+  ];
+  // Weekday holidays first, so a weekend one moves to a day that isn't already off.
+  const weekend = (d) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
+  days.filter((d) => !weekend(d)).forEach((d) => out.add(iso(d)));
+  days.filter(weekend).forEach((d) => {
+    while (weekend(d) || out.has(iso(d))) d = new Date(d.getTime() + 86400000);
+    out.add(iso(d));
+  });
+  return out;
+}
+const isHoliday = (day) => CLOSED_ON_HOLIDAYS && holidays(day.getUTCFullYear()).has(iso(day));
+// Holidays inside the booking window (the preview's example calendar skips them too).
+function closedDays(now) {
+  const today = parts(now);
+  const out = [];
+  for (let i = 0; i <= DAYS_AHEAD; i++) {
+    const day = utc(today.y, today.m, today.d + i);
+    if (isHoliday(day)) out.push(iso(day));
+  }
+  return out;
+}
+
 // Every start time the weekly hours allow, from now + notice to the end of the window.
 function candidates(now) {
   const earliest = now + NOTICE_MIN * 60000;
@@ -50,6 +106,7 @@ function candidates(now) {
   const out = [];
   for (let i = 0; i <= DAYS_AHEAD; i++) {
     const day = new Date(Date.UTC(today.y, today.m - 1, today.d + i));
+    if (isHoliday(day)) continue;
     const ranges = HOURS[day.getUTCDay()] || [];
     for (const [from, to] of ranges) {
       const [fh, fm] = hm(from); const [th, tm] = hm(to);
@@ -112,7 +169,7 @@ async function isOpen(start, now) {
 }
 
 module.exports = {
-  TZ, DURATION_MIN, openSlots, isOpen,
+  TZ, DURATION_MIN, openSlots, isOpen, closedDays,
   clearCache: () => { cache = { at: 0, slots: [] }; },
-  _test: { parts, offsetMin, toUtc, candidates, busyFrom, free, HOURS, STEP_MIN, NOTICE_MIN, DAYS_AHEAD }
+  _test: { parts, offsetMin, toUtc, candidates, busyFrom, free, holidays, HOURS, STEP_MIN, NOTICE_MIN, DAYS_AHEAD }
 };
